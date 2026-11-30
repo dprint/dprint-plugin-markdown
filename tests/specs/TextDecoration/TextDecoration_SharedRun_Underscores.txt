@@ -1,0 +1,24 @@
+~~ strongKind: underscores ~~
+!! should keep underscores on strong that begins or ends with emphasis !!
+__a _b___
+
+___a_ b__
+
+**a *b***
+
+[expect]
+__a _b___
+
+___a_ b__
+
+__a _b___
+
+!! should keep underscores on emphasis that begins or ends with strong !!
+_a __b___
+
+___a__ b_
+
+[expect]
+_a __b___
+
+___a__ b_

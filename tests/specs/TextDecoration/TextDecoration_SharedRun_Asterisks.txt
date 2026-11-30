@@ -1,0 +1,86 @@
+~~ emphasisKind: asterisks ~~
+!! should keep asterisks on strong that ends with emphasis !!
+**a *b***
+
+__a _b___
+
+**a *b* c**
+
+[expect]
+**a *b***
+
+**a *b***
+
+**a *b* c**
+
+!! should keep asterisks on strong that begins with emphasis !!
+***a* b**
+
+___a_ b__
+
+[expect]
+***a* b**
+
+***a* b**
+
+!! should keep asterisks on strong that begins and ends with emphasis !!
+**_a_ b _c_**
+
+[expect]
+***a* b *c***
+
+!! should keep asterisks on emphasis that ends with strong !!
+*a **b***
+
+_a **b**_
+
+[expect]
+*a **b***
+
+*a **b***
+
+!! should keep asterisks on emphasis that begins with strong !!
+***a** b*
+
+_**a** b_
+
+[expect]
+***a** b*
+
+***a** b*
+
+!! should keep asterisks where decorations end together several levels deep !!
+*a **b *c****
+
+**a ***b*****
+
+[expect]
+*a **b *c****
+
+**a ***b*****
+
+!! should keep asterisks within strikethrough !!
+~~**a *b***~~
+
+~~***a** b*~~
+
+[expect]
+~~**a *b***~~
+
+~~***a** b*~~
+
+!! should still swap the delimiters of strong around nothing but emphasis !!
+**_a_**
+
+[expect]
+__*a*__
+
+!! should still swap the delimiters of strong that is all that emphasis wraps !!
+_**a *b***_
+
+**__a*a*__*
+
+[expect]
+*__a *b*__*
+
+**__a*a*__*
