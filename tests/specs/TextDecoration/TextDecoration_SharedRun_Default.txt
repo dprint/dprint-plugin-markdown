@@ -1,0 +1,19 @@
+!! should not move strong off the configured character to share a run of the other one !!
+**a _*_**
+
+**_*_ a**
+
+[expect]
+**a _*_**
+
+**_*_ a**
+
+!! should write strong with the configured character where emphasis at its end is within a word !!
+**a*b***
+
+__a*b*__
+
+[expect]
+**a*b***
+
+**a*b***

@@ -1658,7 +1658,10 @@ fn decoration_delimiter(decoration: &TextDecoration, parent_content: Option<Span
       if candidate != written && !beside.allows(candidate, written, decoration, context) {
         continue;
       }
-      if delimits(decoration, candidate, outside, context) && !collides(decoration, candidate, context) {
+      // the other character is only there to keep the delimiters apart, so it's
+      // of no use where it would share a run with them as well
+      let may_share_run = candidate == preferred && !is_whole_content(decoration, parent_content, context);
+      if delimits(decoration, candidate, outside, context) && !collides(decoration, candidate, may_share_run, context) {
         return candidate;
       }
     }
@@ -1827,18 +1830,36 @@ fn decoration_delimiter(decoration: &TextDecoration, parent_content: Option<Span
 
   /// Whether the delimiter would run into the content it is written around,
   /// making a longer delimiter that means something else.
-  fn collides(decoration: &TextDecoration, delimiter: &str, context: &Context) -> bool {
+  fn collides(decoration: &TextDecoration, delimiter: &str, may_share_run: bool, context: &Context) -> bool {
     let character = delimiter.chars().next().unwrap();
     let children = wrapped_content(decoration, delimiter, context);
     let content = content_span(children);
-    written_first_char(children.first(), content, context) == Some(character)
-      || written_last_char(children.last(), content, context) == Some(character)
+    // emphasis at one end of strong, or strong at one end of emphasis, can share
+    // a run of the character with what it's in, since a run is split up innermost
+    // first (ex. `**a *b***`). That isn't so where it's all there is, because
+    // `***a***` is always read as emphasis around strong
+    let shares_run = |node: Option<&Node>| {
+      may_share_run
+        && children.len() > 1
+        && matches!(node, Some(Node::TextDecoration(inner)) if inner.kind != decoration.kind)
+    };
+    let collides_with = |node: Option<&Node>, c: Option<char>| c == Some(character) && !shares_run(node);
+    collides_with(children.first(), written_first_char(children.first(), content, context))
+      || collides_with(children.last(), written_last_char(children.last(), content, context))
       || text_can_pair(children, character)
       // GitHub's autolinks read an underscore written against the end of a bare
       // url's domain into the domain, which then isn't one, so the url would stop
       // being a link
       || character == '_'
         && matches!(children.last(), Some(Node::Text(text)) if text_ends_with_bare_domain(text.text))
+  }
+
+  /// Whether the decoration is all that another emphasis or strong wraps, which
+  /// puts the delimiters of the two directly against each other at both ends.
+  fn is_whole_content(decoration: &TextDecoration, parent_content: Option<Span>, context: &Context) -> bool {
+    // strikethrough's delimiters never run together with those of what it wraps
+    let start = decoration.span.start;
+    parent_content == Some(decoration.span) && is_delimiter(context.file_text[..start].chars().next_back())
   }
 
   /// The nodes the delimiter is written directly against.
