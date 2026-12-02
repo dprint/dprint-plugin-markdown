@@ -16,19 +16,26 @@ fn checks_a_corpus() {
       continue;
     };
     let started = std::time::Instant::now();
-    let once =
-      match std::panic::catch_unwind(|| dprint_plugin_markdown::format_text(&text, &config, |_, _, _| Ok(None))) {
-        Ok(Ok(result)) => result.unwrap_or_else(|| text.clone()),
-        Ok(Err(err)) => {
-          report(format_args!("ERROR {} {}", path.display(), err));
-          continue;
-        }
-        Err(_) => {
-          report(format_args!("PANIC {}", path.display()));
-          continue;
-        }
-      };
-    match std::panic::catch_unwind(|| dprint_plugin_markdown::format_text(&once, &config, |_, _, _| Ok(None))) {
+    let once = match std::panic::catch_unwind(|| {
+      dprint_plugin_markdown::format_text(&text, &config, &dprint_plugin_markdown::ArenaPool::new(), |_, _, _| {
+        Ok(None)
+      })
+    }) {
+      Ok(Ok(result)) => result.unwrap_or_else(|| text.clone()),
+      Ok(Err(err)) => {
+        report(format_args!("ERROR {} {}", path.display(), err));
+        continue;
+      }
+      Err(_) => {
+        report(format_args!("PANIC {}", path.display()));
+        continue;
+      }
+    };
+    match std::panic::catch_unwind(|| {
+      dprint_plugin_markdown::format_text(&once, &config, &dprint_plugin_markdown::ArenaPool::new(), |_, _, _| {
+        Ok(None)
+      })
+    }) {
       Ok(Ok(Some(_))) => report(format_args!("NOTIDEMPOTENT {}", path.display())),
       Ok(Ok(None)) => {}
       Ok(Err(err)) => report(format_args!("ERROR2 {} {}", path.display(), err)),

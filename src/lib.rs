@@ -25,6 +25,10 @@ pub use format_range::format_text_range;
 pub use format_text::format_text;
 pub use format_text::FormatError;
 
+/// Re-exported so that the pool [`format_text`] and [`format_text_range`] take
+/// can be made without depending on dprint-core.
+pub use dprint_core::formatting::ArenaPool;
+
 #[cfg(feature = "tracing")]
 pub use format_text::trace_file;
 

@@ -434,6 +434,7 @@ fn markdown_holding_html_is_written_back_out_whole() {
   let config = crate::configuration::ConfigurationBuilder::new().build();
   let mut failures = Vec::new();
 
+  let arena_pool = dprint_core::formatting::ArenaPool::new();
   for case in first..first + count {
     let html = generate(case);
     // An ignore directive turns off the formatting of whatever follows it,
@@ -447,11 +448,11 @@ fn markdown_holding_html_is_written_back_out_whole() {
     // of it that has to still be there and still be markdown
     let source = format!("before *a*\n\n{}\n\nafter *b*\n", html);
 
-    let Ok(once) = crate::format_text(&source, &config, |_, _, _| Ok(None)) else {
+    let Ok(once) = crate::format_text(&source, &config, &arena_pool, |_, _, _| Ok(None)) else {
       continue; // a document the formatter won't take is not what is hunted here
     };
     let once = once.unwrap_or_else(|| source.clone());
-    let Ok(twice) = crate::format_text(&once, &config, |_, _, _| Ok(None)) else {
+    let Ok(twice) = crate::format_text(&once, &config, &arena_pool, |_, _, _| Ok(None)) else {
       failures.push(format!(
         "case {}: {:?}\n  came out as text that won't format",
         case, source

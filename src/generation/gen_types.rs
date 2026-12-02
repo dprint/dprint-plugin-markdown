@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use dprint_core::formatting::Arena;
+use dprint_core::formatting::ArenaPool;
 use dprint_core::formatting::PrintItemPath;
 use dprint_core::formatting::PrintItems;
 use dprint_core::formatting::Signal;
@@ -190,6 +191,9 @@ pub enum MemoizedRcPathKind {
 pub struct Context<'a> {
   /// The arena the print items are allocated in.
   pub arena: &'a Arena,
+  /// The pool the arena came from, which markdown within a code block is
+  /// formatted with an arena of its own from.
+  arena_pool: &'a ArenaPool,
   pub file_text: &'a str,
   pub configuration: &'a Configuration,
   /// The normalized labels of the file's link reference definitions, which
@@ -266,6 +270,7 @@ impl MemoizedRcPathKind {
 impl<'a> Context<'a> {
   pub fn new(
     arena: &'a Arena,
+    arena_pool: &'a ArenaPool,
     file_text: &'a str,
     configuration: &'a Configuration,
     labels: (Labels<'a>, Labels<'a>),
@@ -275,6 +280,7 @@ impl<'a> Context<'a> {
     let (link_labels, footnote_labels) = labels;
     Context {
       arena,
+      arena_pool,
       file_text,
       configuration,
       link_labels,
@@ -746,9 +752,12 @@ impl<'a> Context<'a> {
     let line_width = std::cmp::max(10, self.configuration.line_width as i32 - self.indent_level as i32) as u32;
 
     if is_markdown_tag(tag) {
-      format_text(text, self.configuration, |tag, file_text, line_width| {
-        (self.format_code_block_text)(tag, file_text, line_width)
-      })
+      format_text(
+        text,
+        self.configuration,
+        self.arena_pool,
+        |tag, file_text, line_width| (self.format_code_block_text)(tag, file_text, line_width),
+      )
     } else {
       (self.format_code_block_text)(tag, text, line_width)
     }

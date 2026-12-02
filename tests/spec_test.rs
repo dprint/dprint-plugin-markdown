@@ -38,8 +38,19 @@ fn main() {
           }
         };
         match range {
-          Some(range) => format_text_range(file_text, range, &config_result.config, format_code_block_text),
-          None => format_text(file_text, &config_result.config, format_code_block_text),
+          Some(range) => format_text_range(
+            file_text,
+            range,
+            &config_result.config,
+            &ArenaPool::new(),
+            format_code_block_text,
+          ),
+          None => format_text(
+            file_text,
+            &config_result.config,
+            &ArenaPool::new(),
+            format_code_block_text,
+          ),
         }
         .map_err(Into::into)
       })

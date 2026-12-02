@@ -17,7 +17,7 @@ fn formats_a_document_nested_as_deeply_as_the_parser_allows() {
     "- ".repeat(DEEP) + "a\n",
     "> - ".repeat(DEEP / 2) + "a\n",
   ] {
-    let result = format_text(&input, &config, |_, _, _| Ok(None));
+    let result = format_text(&input, &config, &ArenaPool::new(), |_, _, _| Ok(None));
     assert!(result.is_ok(), "for {:?}", &input[..input.len().min(40)]);
   }
 }
@@ -32,7 +32,7 @@ fn refuses_a_document_nested_deeper_than_the_parser_follows() {
     "> - ".repeat(5000) + "a\n",
     ">".repeat(50000) + " a\n",
   ] {
-    let err = format_text(&input, &config, |_, _, _| Ok(None))
+    let err = format_text(&input, &config, &ArenaPool::new(), |_, _, _| Ok(None))
       .expect_err(&format!("expected an error for {:?}", &input[..input.len().min(40)]));
     assert!(
       err.to_string().contains("nests blocks more than"),

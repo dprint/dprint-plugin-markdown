@@ -4,7 +4,13 @@ use dprint_plugin_markdown::*;
 #[test]
 fn test_issue22_with_carriage_return_line_feeds() {
   let config = ConfigurationBuilder::new().build();
-  let result = format_text("```\r\ntest\r\n\r\ntest\r\n```\r\n", &config, |_, _, _| Ok(None)).unwrap();
+  let result = format_text(
+    "```\r\ntest\r\n\r\ntest\r\n```\r\n",
+    &config,
+    &ArenaPool::new(),
+    |_, _, _| Ok(None),
+  )
+  .unwrap();
   assert_eq!(result.unwrap(), "```\ntest\n\ntest\n```\n");
 }
 
@@ -14,6 +20,7 @@ fn test_issue26_with_carriage_return_line_feeds() {
   let result = format_text(
     "Testing:\r\n<!-- dprint-ignore -->\r\n```json\r\ntesting\r\n```\r\n",
     &config,
+    &ArenaPool::new(),
     |_, _, _| Ok(None),
   )
   .unwrap();
@@ -28,21 +35,21 @@ fn test_issue35_convert_two_spaces_end_of_line_to_hard_break() {
   // In markdown, two spaces at the end of the line is a hard break.
   // To make this easier to see, we convert it to a hard break.
   let config = ConfigurationBuilder::new().build();
-  let result = format_text("testing  \nasdf", &config, |_, _, _| Ok(None)).unwrap();
+  let result = format_text("testing  \nasdf", &config, &ArenaPool::new(), |_, _, _| Ok(None)).unwrap();
   assert_eq!(result.unwrap(), "testing\\\nasdf\n");
 }
 
 #[test]
 fn test_issue35_ignore_two_spaces_before_hard_break() {
   let config = ConfigurationBuilder::new().build();
-  let result = format_text("testing  \\\nasdf", &config, |_, _, _| Ok(None)).unwrap();
+  let result = format_text("testing  \\\nasdf", &config, &ArenaPool::new(), |_, _, _| Ok(None)).unwrap();
   assert_eq!(result.unwrap(), "testing\\\nasdf\n");
 }
 
 #[test]
 fn test_non_breaking_spaces_with_whitespace() {
   let config = ConfigurationBuilder::new().build();
-  let result = format_text("<foo>\u{a0} <foo>", &config, |_, _, _| Ok(None)).unwrap();
+  let result = format_text("<foo>\u{a0} <foo>", &config, &ArenaPool::new(), |_, _, _| Ok(None)).unwrap();
   assert_eq!(result.unwrap(), "<foo>\u{a0} <foo>\n");
 }
 
@@ -59,7 +66,7 @@ fn test_carriage_return_written_on_its_own_ends_a_line() {
     ("- a\r- b\r", "- a\n- b\n"),
     ("a  \r\r\nb", "a\n\nb\n"),
   ] {
-    let result = format_text(input, &config, |_, _, _| Ok(None)).unwrap();
+    let result = format_text(input, &config, &ArenaPool::new(), |_, _, _| Ok(None)).unwrap();
     assert_eq!(result.unwrap(), expected, "for {:?}", input);
   }
 }
@@ -74,10 +81,10 @@ fn test_carriage_returns_settle_in_one_pass() {
     "  - foo\r\r\n\r\r\n    bar\r\n",
     "``\r\r\nfoo\r\r\nbar  ``\r\r\n",
   ] {
-    let once = format_text(input, &config, |_, _, _| Ok(None))
+    let once = format_text(input, &config, &ArenaPool::new(), |_, _, _| Ok(None))
       .unwrap()
       .unwrap_or_else(|| input.to_string());
-    let twice = format_text(&once, &config, |_, _, _| Ok(None)).unwrap();
+    let twice = format_text(&once, &config, &ArenaPool::new(), |_, _, _| Ok(None)).unwrap();
     assert_eq!(twice, None, "for {:?}, which became {:?}", input, once);
   }
 }
@@ -97,7 +104,7 @@ fn test_keeps_the_whitespace_that_is_text_of_the_line() {
     "a\u{2003}\n",
     "a\u{3000}\n",
   ] {
-    let once = format_text(input, &config, |_, _, _| Ok(None))
+    let once = format_text(input, &config, &ArenaPool::new(), |_, _, _| Ok(None))
       .unwrap()
       .unwrap_or_else(|| input.to_string());
     let kept = |text: &str| {
@@ -117,7 +124,7 @@ fn test_carriage_return_ends_a_row_of_a_table_left_as_written() {
     ("|a|b|\r|-|-|\r|c|d|\r", "|a|b|\n|-|-|\n|c|d|\n"),
     ("> |a|b|\r> |-|-|\r> |c|d|\r", "> |a|b|\n> |-|-|\n> |c|d|\n"),
   ] {
-    let result = format_text(input, &config, |_, _, _| Ok(None)).unwrap();
+    let result = format_text(input, &config, &ArenaPool::new(), |_, _, _| Ok(None)).unwrap();
     assert_eq!(result.unwrap(), expected, "for {:?}", input);
   }
 }
