@@ -154,6 +154,7 @@ fn reads_back_decorations<'a>(nodes: &[Node], items: PrintItems<'a>, context: &C
       max_width: line_width,
       use_tabs: false,
       new_line_text: "\n",
+      output_capacity: 0,
     },
   );
   let read = crate::parser::parse_inline_content(
@@ -3406,6 +3407,7 @@ fn get_items_text<'a>(items: PrintItems<'a>) -> String {
       max_width: u32::MAX,
       use_tabs: false,
       new_line_text: "",
+      output_capacity: 0,
     },
   )
 }
@@ -3418,6 +3420,7 @@ fn measure_longest_line_width<'a>(items: PrintItems<'a>, max_width: u32) -> usiz
       max_width,
       use_tabs: false,
       new_line_text: "\n",
+      output_capacity: 0,
     },
   );
   // trailing whitespace isn't visible, so ignore it when measuring

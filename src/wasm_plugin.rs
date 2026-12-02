@@ -79,7 +79,8 @@ impl SyncPluginHandler<Configuration> for MarkdownPluginHandler {
         version
       ),
       update_url: Some("https://plugins.dprint.dev/dprint/dprint-plugin-markdown/latest.json".to_string()),
-      supports_range_formatting: Some(true),
+      supports_range_formatting: true,
+      skip_stable_format: false,
     }
   }
 
