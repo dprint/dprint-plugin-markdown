@@ -18,6 +18,9 @@ mod generation;
 mod html;
 mod parser;
 
+#[cfg(test)]
+mod bench;
+
 pub use format_range::format_text_range;
 pub use format_text::format_text;
 pub use format_text::FormatError;

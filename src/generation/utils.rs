@@ -327,7 +327,24 @@ fn is_combining_mark(c: char) -> bool {
 /// [`starts_block_at_line_start`] finds, since the text that wraps onto the
 /// line after the marker is what would turn it into a real one.
 pub fn wrapping_word_starts_block(line_text: &str, following_text: &str, word_can_be_left_alone: bool) -> bool {
+  // the first character rules out almost every word before the checks that
+  // look further, which are done at every space of text being wrapped
+  if !line_text.as_bytes().first().is_some_and(|b| can_begin_block_word(*b)) {
+    return false;
+  }
   is_list_word(leading_word(line_text)) || starts_block_at_line_start(line_text, following_text, word_can_be_left_alone)
+}
+
+/// Whether text beginning with the byte could start a block, which is every
+/// character a block's marker begins with and the whitespace before one. A
+/// byte outside of ascii could begin a number in another script, which an
+/// ordered list's marker may be written with.
+fn can_begin_block_word(byte: u8) -> bool {
+  matches!(
+    byte,
+    b'>' | b'#' | b'`' | b'~' | b'<' | b'[' | b'=' | b'-' | b'_' | b'*' | b'+' | b'|' | b':' | b'0'
+      ..=b'9' | b' ' | b'\t' | b'\n' | b'\r'
+  ) || !byte.is_ascii()
 }
 
 /// Checks if the provided word is a word that could be a list.
@@ -650,5 +667,27 @@ mod test {
     // the indentation written before it
     assert_eq!(unindent("\u{3000}1\n\u{3000}\u{3000}2"), "\u{3000}1\n\u{3000}\u{3000}2");
     assert_eq!(unindent("  \u{3000}1\n  \u{3000}2"), "\u{3000}1\n\u{3000}2");
+  }
+
+  #[test]
+  fn it_should_only_rule_out_words_that_cant_start_a_block() {
+    // every ascii character the first character check rules out has to be one
+    // that the checks after it would have found nothing for either
+    let suffixes = [
+      "", " a", ".", ". a", ") a", "a", "  ", "\n", "]: a", "^a]: a", "-|-", "---",
+    ];
+    for byte in (0..128u8).filter(|b| !can_begin_block_word(*b)) {
+      for suffix in suffixes {
+        for repeat in 1..=3 {
+          let text = format!("{}{}", (byte as char).to_string().repeat(repeat), suffix);
+          for word_can_be_left_alone in [true, false] {
+            assert!(
+              !is_list_word(leading_word(&text)) && !starts_block_at_line_start(&text, &text, word_can_be_left_alone),
+              "{text:?} starts a block"
+            );
+          }
+        }
+      }
+    }
   }
 }

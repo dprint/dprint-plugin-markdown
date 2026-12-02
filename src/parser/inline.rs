@@ -85,6 +85,7 @@ pub fn parse_inlines<'a>(lines: &[ContentLine<'a>], context: &InlineContext<'a>)
     pending_text_start: 0,
     nodes: &mut scratch.nodes,
     delimiters: &mut scratch.delimiters,
+    unclosed_math_from: [None; 2],
   };
   parser.parse();
   parser.finish()
@@ -289,6 +290,9 @@ struct InlineParser<'a, 'b> {
   /// nodes it spans, so a slot may be empty.
   nodes: &'b mut Vec<Option<Node<'a>>>,
   delimiters: &'b mut Vec<Delimiter>,
+  /// Where a search for the end of inline math (`[0]`) and display math (`[1]`)
+  /// began and found none, which a later search doesn't need to repeat.
+  unclosed_math_from: [Option<usize>; 2],
 }
 
 /// An unmatched `*`, `_`, `~`, `[` or `![` that a later character may pair
@@ -335,8 +339,21 @@ impl<'a, 'b> InlineParser<'a, 'b> {
         b']' => self.parse_close_bracket(),
         b'*' | b'_' | b'~' => self.parse_emphasis_delimiter(byte),
         b'$' => self.parse_math(),
-        _ => self.pos += 1,
+        _ => self.pos = self.next_syntax_byte(self.pos + 1),
       }
+    }
+  }
+
+  /// The index of the next byte from `from` that could begin some syntax,
+  /// which skips over the text between them in one go.
+  fn next_syntax_byte(&self, from: usize) -> usize {
+    let bytes = self.text.bytes();
+    match bytes
+      .get(from..)
+      .and_then(|rest| rest.iter().position(|b| IS_SYNTAX_BYTE[*b as usize]))
+    {
+      Some(offset) => from + offset,
+      None => bytes.len(),
     }
   }
 
@@ -515,6 +532,17 @@ impl<'a, 'b> InlineParser<'a, 'b> {
       return;
     }
 
+    // a search that found no end from before here went through this same text,
+    // and finds none from here either when it read this `$` as one rather than
+    // skip it as escaped -- whether a `$` ends the math only depends on what's
+    // on either side of it. Without this, text with many amounts of money in it
+    // (ex. `$10 or $20`) would be searched to its end from each of them
+    let kind = usize::from(is_display);
+    if self.unclosed_math_from[kind].is_some_and(|from| start >= from && self.is_unescaped_from(from, start)) {
+      self.pos += delimiter.len();
+      return;
+    }
+
     let mut search = content_start;
     while search < self.text.len() {
       if self.text.byte(search) == Some(b'\\') {
@@ -550,7 +578,19 @@ impl<'a, 'b> InlineParser<'a, 'b> {
       }
       search += 1;
     }
+    self.unclosed_math_from[kind].get_or_insert(content_start);
     self.pos += delimiter.len();
+  }
+
+  /// Whether reading the text from `from`, a backslash escaping the character
+  /// after it, reads the character at `pos` as itself rather than skip it as
+  /// escaped -- which is when the backslashes directly before it pair up.
+  fn is_unescaped_from(&self, from: usize, pos: usize) -> bool {
+    let backslashes = (from..pos)
+      .rev()
+      .take_while(|i| self.text.byte(*i) == Some(b'\\'))
+      .count();
+    backslashes % 2 == 0
   }
 
   // ---- brackets ----
@@ -1058,6 +1098,19 @@ pub fn is_markdown_punctuation(c: char) -> bool {
     })
     .is_ok()
 }
+
+/// The bytes [`InlineParser::parse`] does anything with, rather than read past
+/// as text.
+static IS_SYNTAX_BYTE: [bool; 256] = {
+  let mut table = [false; 256];
+  let syntax = b"\\`\n<[!]*_~$";
+  let mut i = 0;
+  while i < syntax.len() {
+    table[syntax[i] as usize] = true;
+    i += 1;
+  }
+  table
+};
 
 #[cfg(test)]
 mod test {
