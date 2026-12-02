@@ -60,12 +60,18 @@ fn bench() {
   // the outputs are written out so that a change can be checked for what it formats differently
   let out_dir = std::env::var("MD_BENCH_OUT").ok().filter(|dir| !dir.is_empty());
   let arena_pool = ArenaPool::new();
+  // MD_BENCH_PUBLIC=1 formats through the public `format_text`, the way a crate depending on this one does
+  let use_public = std::env::var("MD_BENCH_PUBLIC").is_ok_and(|value| value == "1");
   let mut changed = 0;
   let start = Instant::now();
   for i in 0..iterations {
     changed = 0;
     for (path, file) in paths.iter().zip(&files) {
-      let result = format_text_with_arena_pool(file, &config, Some(&arena_pool), |_, _, _| Ok(None));
+      let result = if use_public {
+        crate::format_text(file, &config, |_, _, _| Ok(None))
+      } else {
+        format_text_with_arena_pool(file, &config, Some(&arena_pool), |_, _, _| Ok(None))
+      };
       if matches!(result, Ok(Some(_))) {
         changed += 1;
       }

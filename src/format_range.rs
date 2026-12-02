@@ -11,6 +11,7 @@ use super::configuration::Configuration;
 use super::format_text::format_text_inner;
 use super::format_text::format_text_with_arena_pool;
 use super::format_text::strip_bom;
+use super::format_text::with_thread_arena_pool;
 use super::format_text::FormatError;
 use super::generation::is_ignore_comment;
 use super::generation::strip_metadata_header;
@@ -33,13 +34,18 @@ use super::parser::WHITESPACE;
 ///
 /// Only the code blocks within what's formatted are passed to
 /// `format_code_block_text`.
+///
+/// The memory used while formatting is kept for the thread's next format,
+/// which is faster than allocating it again each time.
 pub fn format_text_range(
   file_text: &str,
   range: Range<usize>,
   config: &Configuration,
   format_code_block_text: impl for<'a> FnMut(&str, &'a str, u32) -> Result<Option<String>, FormatError>,
 ) -> Result<Option<String>, FormatError> {
-  format_text_range_with_arena_pool(file_text, range, config, None, format_code_block_text)
+  with_thread_arena_pool(|arena_pool| {
+    format_text_range_with_arena_pool(file_text, range, config, Some(arena_pool), format_code_block_text)
+  })
 }
 
 /// Formats only the part of the text within the provided byte range, creating

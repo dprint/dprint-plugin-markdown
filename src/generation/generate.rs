@@ -1068,7 +1068,7 @@ fn gen_code_block<'a>(code_block: &CodeBlock<'a>, position: NodePosition, contex
     items.push_sc(sc!("    "));
   }
   if !code_text.is_empty() {
-    items.extend(ir_helpers::gen_from_string(context.arena, code_text));
+    items.extend(gen_code_lines(context.arena, code_text));
   }
 
   // footer
@@ -1132,20 +1132,44 @@ fn gen_code_block<'a>(code_block: &CodeBlock<'a>, position: NodePosition, contex
   /// How long the fence has to be to hold the code, which is longer than any
   /// run of the fence character within it.
   fn get_fence_count(text: &str, fence_char: char) -> usize {
-    // the fence character is ascii, so it's never a byte of another character
-    let fence_byte = fence_char as u8;
-    let mut count = 0;
+    // the fence character is ascii, so it's never a byte of another character,
+    // and the text between its runs is skipped over in one go
+    let bytes = text.as_bytes();
     let mut max_count = 0;
-    for byte in text.bytes() {
-      if byte == fence_byte {
-        count += 1;
-        max_count = std::cmp::max(count, max_count);
-      } else {
-        count = 0;
+    let mut index = 0;
+    while let Some(offset) = text[index..].find(fence_char) {
+      let start = index + offset;
+      let mut end = start + 1;
+      while bytes.get(end) == Some(&bytes[start]) {
+        end += 1;
       }
+      max_count = std::cmp::max(end - start, max_count);
+      index = end;
     }
     std::cmp::max(2, max_count) + 1
   }
+}
+
+/// Writes out the lines of a code block's text as they are, which is what
+/// [`ir_helpers::gen_from_string`] does, without going through each line for
+/// tabs when the text has none.
+fn gen_code_lines<'a>(arena: &'a Arena, text: &'a str) -> PrintItems<'a> {
+  if text.contains('\t') {
+    return ir_helpers::gen_from_string(arena, text);
+  }
+  let mut items = PrintItems::new(arena);
+  for (index, line) in text.lines().enumerate() {
+    if index > 0 {
+      items.push_signal(Signal::NewLine);
+    }
+    if !line.is_empty() {
+      items.push_str_runtime_width_computed(line);
+    }
+  }
+  if text.ends_with('\n') {
+    items.push_signal(Signal::NewLine);
+  }
+  items
 }
 
 fn gen_code<'a>(code: &Code<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
@@ -1492,6 +1516,10 @@ fn gen_str<'a>(text: &'a str, text_start: Option<usize>, context: &mut Context<'
     last_word_ends_with_backslash: bool,
     /// Where the word being read runs from and to.
     current_word: Option<(usize, usize)>,
+    /// Whether each word is written as one string, which is when the text has
+    /// no tab for the printer to measure and no line break is written within a
+    /// word. This is checked once for the text rather than for each word.
+    writes_words_as_they_are: bool,
     context: &'t Context<'a>,
   }
 
@@ -1506,6 +1534,7 @@ fn gen_str<'a>(text: &'a str, text_start: Option<usize>, context: &mut Context<'
         last_char: None,
         last_word_ends_with_backslash: false,
         current_word: None,
+        writes_words_as_they_are: !context.configuration.wrap_unspaced_scripts && !text.contains('\t'),
         context,
       }
     }
@@ -1540,9 +1569,13 @@ fn gen_str<'a>(text: &'a str, text_start: Option<usize>, context: &mut Context<'
         self.last_word_start = start;
         self.last_char = current_word.chars().next_back();
         self.last_word_ends_with_backslash = last_unescaped_char(current_word) == Some('\\');
-        self
-          .items
-          .extend(gen_word_with_unspaced_script_breaks(current_word, self.context));
+        if self.writes_words_as_they_are {
+          self.items.push_str_runtime_width_computed(current_word);
+        } else {
+          self
+            .items
+            .extend(gen_word_with_unspaced_script_breaks(current_word, self.context));
+        }
       }
     }
 
@@ -3319,7 +3352,15 @@ fn gen_table<'a>(table: &Table<'a>, context: &mut Context<'a>) -> PrintItems<'a>
 
   fn get_generated_cell<'a>(cell: &TableCell<'a>, context: &mut Context<'a>) -> GeneratedCell<'a> {
     let (items, cloned_items) = clone_items(gen_table_cell(cell, context));
-    let text = get_items_text(cloned_items);
+    // printing a cell on its own sets up a printer for the whole file so far,
+    // so the text of one that holds nothing but text is read out of it instead
+    let text = match get_plain_items_text(&cloned_items) {
+      Some(text) => {
+        debug_assert_eq!(text, get_items_text(cloned_items));
+        text
+      }
+      None => get_items_text(cloned_items),
+    };
     GeneratedCell {
       items,
       width: UnicodeWidthStr::width(text.as_str()),
@@ -3417,6 +3458,35 @@ fn clone_items<'a>(items: PrintItems<'a>) -> (PrintItems<'a>, PrintItems<'a>) {
   items1.push_optional_path(rc_path);
   items2.push_optional_path(rc_path);
   (items1, items2)
+}
+
+/// The text [`get_items_text`] gives for the items when they're nothing but
+/// text, which is read out of them without printing them. Anything whose text
+/// depends on where it's printed (ex. a condition) gives `None`.
+fn get_plain_items_text(items: &PrintItems) -> Option<String> {
+  let mut text = String::new();
+  let mut iterators = vec![items.iter()];
+  while let Some(mut iterator) = iterators.pop() {
+    while let Some(item) = iterator.next() {
+      match item {
+        PrintItem::String(string) => text.push_str(string.text),
+        // newlines are turned off, so a place a line could break at is
+        // written as what it is on a single line
+        PrintItem::Signal(Signal::SpaceOrNewLine) => text.push(' '),
+        // and the groups that keep lines together only matter where they break
+        PrintItem::Signal(Signal::PossibleNewLine | Signal::StartNewLineGroup | Signal::FinishNewLineGroup)
+        | PrintItem::Info(_)
+        | PrintItem::Anchor(_) => {}
+        PrintItem::RcPath(path) => {
+          iterators.push(iterator);
+          iterators.push(PrintItemsIterator::new(path));
+          break;
+        }
+        _ => return None,
+      }
+    }
+  }
+  Some(text)
 }
 
 fn get_items_text<'a>(items: PrintItems<'a>) -> String {
