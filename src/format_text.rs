@@ -45,25 +45,13 @@ impl From<std::string::FromUtf8Error> for FormatError {
 ///
 /// Returns the formatted text, or `None` when it's the same as what was given.
 ///
-/// The memory used while formatting is kept for the thread's next format,
-/// which is faster than allocating it again each time.
+/// The arena the file is formatted in is taken from `arena_pool`, which keeps
+/// its memory for the next format. Reuse the same pool between files, since
+/// that's faster than allocating the memory again each time.
 pub fn format_text(
   file_text: &str,
   config: &Configuration,
-  format_code_block_text: impl for<'a> FnMut(&str, &'a str, u32) -> Result<Option<String>, FormatError>,
-) -> Result<Option<String>, FormatError> {
-  with_thread_arena_pool(|arena_pool| {
-    format_text_with_arena_pool(file_text, config, Some(arena_pool), format_code_block_text)
-  })
-}
-
-/// Formats a file, creating the arena the parsed file and the print items are
-/// allocated in from `arena_pool` when there is one so that its memory is reused
-/// between formats.
-pub(crate) fn format_text_with_arena_pool(
-  file_text: &str,
-  config: &Configuration,
-  arena_pool: Option<&ArenaPool>,
+  arena_pool: &ArenaPool,
   format_code_block_text: impl for<'a> FnMut(&str, &'a str, u32) -> Result<Option<String>, FormatError>,
 ) -> Result<Option<String>, FormatError> {
   let result = format_text_inner(file_text, config, None, arena_pool, format_code_block_text)?;
@@ -81,7 +69,7 @@ pub(crate) fn format_text_inner(
   file_text: &str,
   config: &Configuration,
   code_block_range: Option<Range<usize>>,
-  arena_pool: Option<&ArenaPool>,
+  arena_pool: &ArenaPool,
   format_code_block_text: impl for<'a> FnMut(&str, &'a str, u32) -> Result<Option<String>, FormatError>,
 ) -> Result<Option<String>, FormatError> {
   let full_text = file_text;
@@ -94,16 +82,14 @@ pub(crate) fn format_text_inner(
   // generated, so the error is carried out of the generation and raised here
   let code_block_error = Rc::new(RefCell::new(None));
   let text = {
-    let arena = match arena_pool {
-      Some(arena_pool) => arena_pool.create_arena(),
-      None => Arena::new(),
-    };
+    let arena = arena_pool.create_arena();
     let (source_file, markdown_text) = match parse_source_file(file_text, config, arena.bump())? {
       ParseFileResult::IgnoreFile => return Ok(None),
       ParseFileResult::SourceFile(file) => file,
     };
     let mut context = Context::new(
       &arena,
+      arena_pool,
       markdown_text,
       config,
       (source_file.link_labels, source_file.footnote_labels),
@@ -131,13 +117,15 @@ pub fn trace_file(
   config: &Configuration,
   format_code_block_text: impl for<'a> FnMut(&str, &'a str, u32) -> Result<Option<String>, FormatError>,
 ) -> dprint_core::formatting::TracingResult {
-  let arena = Arena::new();
+  let arena_pool = ArenaPool::new();
+  let arena = arena_pool.create_arena();
   let (source_file, markdown_text) = match parse_source_file(file_text, config, arena.bump()).unwrap() {
     ParseFileResult::IgnoreFile => panic!("Cannot trace file because it has an ignore file comment."),
     ParseFileResult::SourceFile(file) => file,
   };
   let mut context = Context::new(
     &arena,
+    &arena_pool,
     markdown_text,
     config,
     (source_file.link_labels, source_file.footnote_labels),
@@ -206,15 +194,6 @@ fn config_to_print_options(file_text: &str, config: &Configuration) -> PrintOpti
   }
 }
 
-/// Runs the function with the arena pool of the current thread, which keeps
-/// the memory of each format for the next one on the thread.
-pub(crate) fn with_thread_arena_pool<T>(func: impl FnOnce(&ArenaPool) -> T) -> T {
-  thread_local! {
-    static ARENA_POOL: ArenaPool = ArenaPool::new();
-  }
-  ARENA_POOL.with(func)
-}
-
 #[cfg(test)]
 mod test {
   use super::*;
@@ -230,7 +209,7 @@ mod test {
       "\u{FEFF}\n\u{FEFF}# Title\n",
     ] {
       let config = ConfigurationBuilder::new().build();
-      let result = format_text(input_text, &config, |_, _, _| Ok(None)).unwrap();
+      let result = format_text(input_text, &config, &ArenaPool::new(), |_, _, _| Ok(None)).unwrap();
       assert_eq!(result, Some("# Title\n".to_string()));
     }
   }
@@ -305,9 +284,12 @@ not  code
   #[test]
   fn empty_and_whitespace_only_files() {
     let config = ConfigurationBuilder::new().build();
-    assert_eq!(format_text("", &config, |_, _, _| Ok(None)).unwrap(), None);
+    assert_eq!(
+      format_text("", &config, &ArenaPool::new(), |_, _, _| Ok(None)).unwrap(),
+      None
+    );
     for input_text in ["\n", "\n\n\n", "   \n  \n", "\u{FEFF}", "\u{FEFF}\n"] {
-      let result = format_text(input_text, &config, |_, _, _| Ok(None)).unwrap();
+      let result = format_text(input_text, &config, &ArenaPool::new(), |_, _, _| Ok(None)).unwrap();
       assert_eq!(result, Some(String::new()), "{:?}", input_text);
     }
   }
@@ -316,7 +298,7 @@ not  code
   fn ends_the_file_with_a_single_newline() {
     let config = ConfigurationBuilder::new().build();
     for (input_text, expected) in [("a", Some("a\n")), ("a\n", None), ("a\n\n", Some("a\n"))] {
-      let result = format_text(input_text, &config, |_, _, _| Ok(None)).unwrap();
+      let result = format_text(input_text, &config, &ArenaPool::new(), |_, _, _| Ok(None)).unwrap();
       assert_eq!(result.as_deref(), expected, "{:?}", input_text);
     }
   }
@@ -324,7 +306,7 @@ not  code
   #[test]
   fn new_line_kind() {
     let config = ConfigurationBuilder::new().build();
-    let result = format_text("a\r\nb\r\n", &config, |_, _, _| Ok(None)).unwrap();
+    let result = format_text("a\r\nb\r\n", &config, &ArenaPool::new(), |_, _, _| Ok(None)).unwrap();
     assert_eq!(result.as_deref(), Some("a\nb\n"));
 
     let config = ConfigurationBuilder::new()
@@ -336,7 +318,7 @@ not  code
       ("a\r\nb", Some("a\r\nb\r\n")),
       ("\u{FEFF}a\r\nb\r\n", Some("a\r\nb\r\n")),
     ] {
-      let result = format_text(input_text, &config, |_, _, _| Ok(None)).unwrap();
+      let result = format_text(input_text, &config, &ArenaPool::new(), |_, _, _| Ok(None)).unwrap();
       assert_eq!(result.as_deref(), expected, "{:?}", input_text);
     }
   }
@@ -350,7 +332,7 @@ not  code
       "<!-- dprint-ignore-file -->\r\n#  a",
       "---\na: b\n---\n\n<!-- dprint-ignore-file -->\n#  a",
     ] {
-      let result = format_text(input_text, &config, |_, _, _| Ok(None)).unwrap();
+      let result = format_text(input_text, &config, &ArenaPool::new(), |_, _, _| Ok(None)).unwrap();
       assert_eq!(result, None, "{:?}", input_text);
     }
   }
@@ -360,14 +342,23 @@ not  code
     let config = ConfigurationBuilder::new().build();
     let input_text = "```js\nx\n```\n";
     for returned in ["formatted", "formatted\n", "formatted\r\n", "formatted\n\n"] {
-      let result = format_text(input_text, &config, |_, _, _| Ok(Some(returned.to_string()))).unwrap();
+      let result = format_text(input_text, &config, &ArenaPool::new(), |_, _, _| {
+        Ok(Some(returned.to_string()))
+      })
+      .unwrap();
       assert_eq!(result.as_deref(), Some("```js\nformatted\n```\n"), "{:?}", returned);
     }
     for returned in ["", "\n"] {
-      let result = format_text(input_text, &config, |_, _, _| Ok(Some(returned.to_string()))).unwrap();
+      let result = format_text(input_text, &config, &ArenaPool::new(), |_, _, _| {
+        Ok(Some(returned.to_string()))
+      })
+      .unwrap();
       assert_eq!(result.as_deref(), Some("```js\n```\n"), "{:?}", returned);
     }
-    let result = format_text(input_text, &config, |_, text, _| Ok(Some(text.to_string()))).unwrap();
+    let result = format_text(input_text, &config, &ArenaPool::new(), |_, text, _| {
+      Ok(Some(text.to_string()))
+    })
+    .unwrap();
     assert_eq!(result, None);
   }
 
@@ -376,7 +367,7 @@ not  code
     let config = ConfigurationBuilder::new().line_width(12).build();
     let mut calls = Vec::new();
     let input_text = "```rust,ignore\nx\n```\n\n```JS\r\ny\r\nz\r\n```\r\n\n> - ```ts\n>   w\n>   ```\n";
-    format_text(input_text, &config, |tag, text, width| {
+    format_text(input_text, &config, &ArenaPool::new(), |tag, text, width| {
       calls.push(format!("{} {:?} {}", tag, text, width));
       Ok(None)
     })
@@ -394,7 +385,10 @@ not  code
       Ok(None)
     };
     let config = ConfigurationBuilder::new().code_block_skip_format(true).build();
-    assert_eq!(format_text("```js\nx\n```\n", &config, &mut count).unwrap(), None);
+    assert_eq!(
+      format_text("```js\nx\n```\n", &config, &ArenaPool::new(), &mut count).unwrap(),
+      None
+    );
     let config = ConfigurationBuilder::new().build();
     for input_text in [
       "<!-- dprint-ignore-start -->\n\n```js\nx\n```\n\n<!-- dprint-ignore-end -->\n",
@@ -402,7 +396,7 @@ not  code
       "    x\n",
     ] {
       assert_eq!(
-        format_text(input_text, &config, &mut count).unwrap(),
+        format_text(input_text, &config, &ArenaPool::new(), &mut count).unwrap(),
         None,
         "{:?}",
         input_text
@@ -417,7 +411,7 @@ not  code
     for outer_tag in ["markdown", "md", "MD", "Markdown"] {
       let input_text = format!("````{}\n#  Title\n\n```js\nx\n```\n````\n", outer_tag);
       let mut tags = Vec::new();
-      let result = format_text(&input_text, &config, |tag, _, _| {
+      let result = format_text(&input_text, &config, &ArenaPool::new(), |tag, _, _| {
         tags.push(tag.to_string());
         Ok(None)
       })
@@ -434,7 +428,7 @@ not  code
       .code_block_preserve_indentation(true)
       .build();
     let mut seen = Vec::new();
-    format_text("```js\n    x\n```\n", &config, |_, text, _| {
+    format_text("```js\n    x\n```\n", &config, &ArenaPool::new(), |_, text, _| {
       seen.push(text.to_string());
       Ok(None)
     })
@@ -445,7 +439,7 @@ not  code
       .code_block_preserve_blank_lines(true)
       .build();
     let mut seen = Vec::new();
-    format_text("```js\n\nx\n\n```\n", &config, |_, text, _| {
+    format_text("```js\n\nx\n\n```\n", &config, &ArenaPool::new(), |_, text, _| {
       seen.push(text.to_string());
       Ok(None)
     })
@@ -462,7 +456,7 @@ not  code
   /// Formats a file, with the plugin of any code block tagged `error` failing
   /// to format the code it holds.
   fn format_failing_code_block(file_text: &str, config: &Configuration) -> Result<Option<String>, FormatError> {
-    format_text(file_text, config, |tag, _, _| {
+    format_text(file_text, config, &ArenaPool::new(), |tag, _, _| {
       if tag == "error" {
         Err(FormatError::CodeBlock("syntax error".into()))
       } else {

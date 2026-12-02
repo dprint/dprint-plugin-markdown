@@ -8,10 +8,9 @@ use dprint_core::formatting::bumpalo::Bump;
 use dprint_core::formatting::ArenaPool;
 
 use super::configuration::Configuration;
+use super::format_text::format_text;
 use super::format_text::format_text_inner;
-use super::format_text::format_text_with_arena_pool;
 use super::format_text::strip_bom;
-use super::format_text::with_thread_arena_pool;
 use super::format_text::FormatError;
 use super::generation::is_ignore_comment;
 use super::generation::strip_metadata_header;
@@ -35,27 +34,14 @@ use super::parser::WHITESPACE;
 /// Only the code blocks within what's formatted are passed to
 /// `format_code_block_text`.
 ///
-/// The memory used while formatting is kept for the thread's next format,
-/// which is faster than allocating it again each time.
+/// The arenas what's formatted is generated in are taken from `arena_pool`,
+/// which keeps their memory for the next format. Reuse the same pool between
+/// files, since that's faster than allocating the memory again each time.
 pub fn format_text_range(
   file_text: &str,
   range: Range<usize>,
   config: &Configuration,
-  format_code_block_text: impl for<'a> FnMut(&str, &'a str, u32) -> Result<Option<String>, FormatError>,
-) -> Result<Option<String>, FormatError> {
-  with_thread_arena_pool(|arena_pool| {
-    format_text_range_with_arena_pool(file_text, range, config, Some(arena_pool), format_code_block_text)
-  })
-}
-
-/// Formats only the part of the text within the provided byte range, creating
-/// the arenas the print items are allocated in from `arena_pool` when there is
-/// one so that their memory is reused between formats.
-pub(crate) fn format_text_range_with_arena_pool(
-  file_text: &str,
-  range: Range<usize>,
-  config: &Configuration,
-  arena_pool: Option<&ArenaPool>,
+  arena_pool: &ArenaPool,
   mut format_code_block_text: impl for<'a> FnMut(&str, &'a str, u32) -> Result<Option<String>, FormatError>,
 ) -> Result<Option<String>, FormatError> {
   let body = strip_bom(file_text);
@@ -68,16 +54,16 @@ pub(crate) fn format_text_range_with_arena_pool(
   // a lone carriage return breaks a line as much as a line feed does, which
   // is rare enough to leave to formatting the whole file
   if has_lone_carriage_return(body) {
-    return format_text_with_arena_pool(file_text, config, arena_pool, format_code_block_text);
+    return format_text(file_text, config, arena_pool, format_code_block_text);
   }
   // the blocks are read in an arena of their own, since they're held while
   // the levels are formatted in arenas of theirs
   let bump = Bump::new();
   let Ok(source_file) = crate::parser::parse(body, &bump) else {
-    return format_text_with_arena_pool(file_text, config, arena_pool, format_code_block_text);
+    return format_text(file_text, config, arena_pool, format_code_block_text);
   };
   let levels = match find_levels(&source_file, &range) {
-    Target::File => return format_text_with_arena_pool(file_text, config, arena_pool, format_code_block_text),
+    Target::File => return format_text(file_text, config, arena_pool, format_code_block_text),
     Target::Nothing => return Ok(None),
     Target::Levels(levels) => levels,
   };
@@ -98,7 +84,7 @@ pub(crate) fn format_text_range_with_arena_pool(
     match find_replacement(&levels[..=depth], body, &formatted) {
       Some((replaced_depth, replacement)) if replaced_depth == depth => break replacement,
       Some((replaced_depth, _)) => depth = replaced_depth,
-      None => return format_text_with_arena_pool(file_text, config, arena_pool, format_code_block_text),
+      None => return format_text(file_text, config, arena_pool, format_code_block_text),
     }
   };
 
@@ -398,7 +384,7 @@ mod test {
     let text = "```js\na\n```\n\n```js\nb\n```\n\n```js\nc\n```\n";
     let start = text.find('b').unwrap();
     let mut calls = Vec::new();
-    let output = format_text_range(text, start..start + 1, &config, |_, code, _| {
+    let output = format_text_range(text, start..start + 1, &config, &ArenaPool::new(), |_, code, _| {
       calls.push(code.to_string());
       Ok(Some(format!("{}2", code)))
     })
@@ -415,7 +401,7 @@ mod test {
     let config = ConfigurationBuilder::new().build();
     let text = "<!-- dprint-ignore-file -->\n\nc    d\n";
     let start = text.find('c').unwrap();
-    let output = format_text_range(text, start..start + 1, &config, |_, _, _| Ok(None)).unwrap();
+    let output = format_text_range(text, start..start + 1, &config, &ArenaPool::new(), |_, _, _| Ok(None)).unwrap();
     assert_eq!(output, None);
   }
 
@@ -424,7 +410,7 @@ mod test {
     let config = ConfigurationBuilder::new().build();
     let text = "> a\n> important text\r\r# h    x\n";
     let start = text.find("h ").unwrap();
-    let output = format_text_range(text, start..start + 1, &config, |_, _, _| Ok(None)).unwrap();
+    let output = format_text_range(text, start..start + 1, &config, &ArenaPool::new(), |_, _, _| Ok(None)).unwrap();
     assert_eq!(output.as_deref(), Some("> a\n> important text\n\n# h x\n"));
   }
 
@@ -434,7 +420,7 @@ mod test {
     let config = ConfigurationBuilder::new().build();
     let text = "* one\n\n  ```js\n  code\n  ```\n* two    x\n\nend\n";
     let start = text.find("two").unwrap();
-    let output = format_text_range(text, start..start + 1, &config, |_, code, _| {
+    let output = format_text_range(text, start..start + 1, &config, &ArenaPool::new(), |_, code, _| {
       Ok(Some(code.to_uppercase()))
     })
     .unwrap();
@@ -449,7 +435,7 @@ mod test {
     let config = ConfigurationBuilder::new().build();
     let text = "a    b\n\n~~~js\ncode\n\n";
     let start = text.find("code").unwrap();
-    let output = format_text_range(text, start..start + 1, &config, |_, code, _| {
+    let output = format_text_range(text, start..start + 1, &config, &ArenaPool::new(), |_, code, _| {
       Ok(Some(code.to_uppercase()))
     })
     .unwrap();
@@ -462,7 +448,7 @@ mod test {
     let text = "---\ntitle: x\n---\n\n# Heading\n\nText    here.\n\nend\n";
     let start = text.find("Text").unwrap();
     let mut calls = Vec::new();
-    let output = format_text_range(text, start..start + 1, &config, |tag, _, _| {
+    let output = format_text_range(text, start..start + 1, &config, &ArenaPool::new(), |tag, _, _| {
       calls.push(tag.to_string());
       Ok(None)
     })
@@ -477,7 +463,7 @@ mod test {
   #[test]
   fn formats_whole_file_when_touching_first_and_last_blocks() {
     let config = ConfigurationBuilder::new().build();
-    let output = format_text_range("a    b", 0..3, &config, |_, _, _| Ok(None)).unwrap();
+    let output = format_text_range("a    b", 0..3, &config, &ArenaPool::new(), |_, _, _| Ok(None)).unwrap();
     assert_eq!(output.as_deref(), Some("a b\n"));
   }
 
@@ -488,14 +474,14 @@ mod test {
       .build();
     let text = "- foo\n  - bar\n\n  baz\n\nend\n";
     let start = text.find("bar").unwrap();
-    let output = format_text_range(text, start..start + 1, &config, |_, _, _| Ok(None)).unwrap();
-    let full = crate::format_text(text, &config, |_, _, _| Ok(None)).unwrap();
+    let output = format_text_range(text, start..start + 1, &config, &ArenaPool::new(), |_, _, _| Ok(None)).unwrap();
+    let full = crate::format_text(text, &config, &ArenaPool::new(), |_, _, _| Ok(None)).unwrap();
     assert_eq!(output, full);
   }
 
   fn format_c(config: &Configuration, text: &str) -> String {
     let start = text.find('c').unwrap();
-    format_text_range(text, start..start + 1, config, |_, _, _| Ok(None))
+    format_text_range(text, start..start + 1, config, &ArenaPool::new(), |_, _, _| Ok(None))
       .unwrap()
       .unwrap()
   }

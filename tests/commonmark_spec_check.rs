@@ -73,8 +73,14 @@ fn checks_the_commonmark_spec() {
     let actual = render_document(&example.markdown, &entities);
     let parse_ok = actual == example.html;
 
-    let formatted =
-      std::panic::catch_unwind(|| dprint_plugin_markdown::format_text(&example.markdown, &config, |_, _, _| Ok(None)));
+    let formatted = std::panic::catch_unwind(|| {
+      dprint_plugin_markdown::format_text(
+        &example.markdown,
+        &config,
+        &dprint_plugin_markdown::ArenaPool::new(),
+        |_, _, _| Ok(None),
+      )
+    });
     let (formatted_text, format_note) = match formatted {
       Ok(Ok(Some(text))) => (text, None),
       Ok(Ok(None)) => (example.markdown.clone(), None),
