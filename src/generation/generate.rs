@@ -249,10 +249,14 @@ fn push_pairable_runs(span: Span, file_text: &str, pairable: &mut Vec<(Span, cha
 /// Pushes the length of each run of backticks within the text that isn't
 /// escaped, which is a run a code span's delimiter could be paired with.
 fn push_backtick_runs(text: &str, runs: &mut Vec<usize>) {
+  if !text.contains('`') {
+    return;
+  }
+  // both characters are ascii, so they're never a byte of another character
   let mut count = 0;
   let mut is_escaped = false;
-  for c in text.chars() {
-    if c == '`' && !is_escaped {
+  for byte in text.bytes() {
+    if byte == b'`' && !is_escaped {
       count += 1;
       continue;
     }
@@ -260,7 +264,7 @@ fn push_backtick_runs(text: &str, runs: &mut Vec<usize>) {
       runs.push(count);
       count = 0;
     }
-    is_escaped = c == '\\' && !is_escaped;
+    is_escaped = byte == b'\\' && !is_escaped;
   }
   if count > 0 {
     runs.push(count);
@@ -1128,10 +1132,12 @@ fn gen_code_block<'a>(code_block: &CodeBlock<'a>, position: NodePosition, contex
   /// How long the fence has to be to hold the code, which is longer than any
   /// run of the fence character within it.
   fn get_fence_count(text: &str, fence_char: char) -> usize {
+    // the fence character is ascii, so it's never a byte of another character
+    let fence_byte = fence_char as u8;
     let mut count = 0;
     let mut max_count = 0;
-    for c in text.chars() {
-      if c == fence_char {
+    for byte in text.bytes() {
+      if byte == fence_byte {
         count += 1;
         max_count = std::cmp::max(count, max_count);
       } else {
@@ -1444,6 +1450,16 @@ fn is_callout_text(text: &str) -> bool {
 /// in this node. It's left out where the text isn't what the file holds (ex.
 /// where a character has been escaped).
 fn gen_str<'a>(text: &'a str, text_start: Option<usize>, context: &mut Context<'a>) -> PrintItems<'a> {
+  if !breaks_lines_at_spaces(context) {
+    // every space is written as a space, so the words are written as one
+    // string rather than looked at one at a time
+    let text = join_words(text, context.arena.bump());
+    if text.is_empty() {
+      return PrintItems::new(context.arena);
+    }
+    return gen_text_with_tabs(context.arena, text);
+  }
+
   let mut text_builder = TextBuilder::new(text, text_start, context);
 
   for (index, c) in text.char_indices() {
@@ -1953,26 +1969,30 @@ fn can_pair_with_delimiter(text: &str, delimiter: char) -> bool {
 /// Each run of `*` or `_` within the text that a backslash doesn't escape, as
 /// where it starts and ends and the character it's made of.
 fn unescaped_delimiter_runs(text: &str) -> impl Iterator<Item = (usize, usize, char)> + '_ {
-  let mut chars = text.char_indices().peekable();
-  let mut is_escaped = false;
+  // the characters looked for are ascii, so they're never a byte of another
+  // character, and skipping the first byte of an escaped character that isn't
+  // one of them leaves the rest of its bytes to be skipped as well
+  let bytes = text.as_bytes();
+  let mut index = 0;
   std::iter::from_fn(move || {
-    while let Some((start, c)) = chars.next() {
-      // an escaped character is text of its own and pairs with nothing
-      if std::mem::take(&mut is_escaped) {
-        continue;
-      }
-      if c == '\\' {
-        is_escaped = true;
-        continue;
-      }
-      if c != '*' && c != '_' {
+    while let Some(offset) = bytes
+      .get(index..)?
+      .iter()
+      .position(|b| matches!(b, b'\\' | b'*' | b'_'))
+    {
+      let start = index + offset;
+      let byte = bytes[start];
+      if byte == b'\\' {
+        // an escaped character is text of its own and pairs with nothing
+        index = start + 2;
         continue;
       }
       let mut end = start + 1;
-      while chars.next_if(|(_, next)| *next == c).is_some() {
+      while bytes.get(end) == Some(&byte) {
         end += 1;
       }
-      return Some((start, end, c));
+      index = end;
+      return Some((start, end, byte as char));
     }
     None
   })
@@ -3496,6 +3516,32 @@ fn wraps_at_the_line_width(context: &Context) -> bool {
     context.configuration.text_wrap,
     TextWrap::Always | TextWrap::MaintainAndWrap
   ) && !context.is_text_wrap_disabled()
+}
+
+/// Whether a space written within text can be written as a line break, which
+/// is when [`get_space_or_newline_based_on_config`] gives anything but a space.
+fn breaks_lines_at_spaces(context: &Context) -> bool {
+  !context.is_text_wrap_disabled()
+    && matches!(
+      context.configuration.text_wrap,
+      TextWrap::Always | TextWrap::MaintainAndWrap | TextWrap::Sentence
+    )
+}
+
+/// The words of the text with a single space between each, which is how they
+/// read with every space between them written as a space.
+fn join_words<'a>(text: &'a str, bump: &'a bumpalo::Bump) -> &'a str {
+  if !text.starts_with(' ') && !text.ends_with(' ') && !text.contains("  ") {
+    return text;
+  }
+  let mut joined = bumpalo::collections::String::with_capacity_in(text.len(), bump);
+  for word in text.split(' ').filter(|word| !word.is_empty()) {
+    if !joined.is_empty() {
+      joined.push(' ');
+    }
+    joined.push_str(word);
+  }
+  joined.into_bump_str()
 }
 
 fn get_space_or_newline_based_on_config<'a>(context: &Context<'a>, ends_sentence: bool) -> PrintItems<'a> {
