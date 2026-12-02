@@ -3473,7 +3473,10 @@ fn get_plain_items_text(items: &PrintItems) -> Option<String> {
         // newlines are turned off, so a place a line could break at is
         // written as what it is on a single line
         PrintItem::Signal(Signal::SpaceOrNewLine) => text.push(' '),
-        PrintItem::Signal(Signal::PossibleNewLine) | PrintItem::Info(_) | PrintItem::Anchor(_) => {}
+        // and the groups that keep lines together only matter where they break
+        PrintItem::Signal(Signal::PossibleNewLine | Signal::StartNewLineGroup | Signal::FinishNewLineGroup)
+        | PrintItem::Info(_)
+        | PrintItem::Anchor(_) => {}
         PrintItem::RcPath(path) => {
           iterators.push(iterator);
           iterators.push(PrintItemsIterator::new(path));
