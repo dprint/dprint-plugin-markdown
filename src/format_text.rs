@@ -44,12 +44,17 @@ impl From<std::string::FromUtf8Error> for FormatError {
 /// Formats a file.
 ///
 /// Returns the formatted text, or `None` when it's the same as what was given.
+///
+/// The memory used while formatting is kept for the thread's next format,
+/// which is faster than allocating it again each time.
 pub fn format_text(
   file_text: &str,
   config: &Configuration,
   format_code_block_text: impl for<'a> FnMut(&str, &'a str, u32) -> Result<Option<String>, FormatError>,
 ) -> Result<Option<String>, FormatError> {
-  format_text_with_arena_pool(file_text, config, None, format_code_block_text)
+  with_thread_arena_pool(|arena_pool| {
+    format_text_with_arena_pool(file_text, config, Some(arena_pool), format_code_block_text)
+  })
 }
 
 /// Formats a file, creating the arena the parsed file and the print items are
@@ -199,6 +204,15 @@ fn config_to_print_options(file_text: &str, config: &Configuration) -> PrintOpti
     // the formatted text is usually about as long as the original
     output_capacity: file_text.len() + file_text.len() / 16,
   }
+}
+
+/// Runs the function with the arena pool of the current thread, which keeps
+/// the memory of each format for the next one on the thread.
+pub(crate) fn with_thread_arena_pool<T>(func: impl FnOnce(&ArenaPool) -> T) -> T {
+  thread_local! {
+    static ARENA_POOL: ArenaPool = ArenaPool::new();
+  }
+  ARENA_POOL.with(func)
 }
 
 #[cfg(test)]
