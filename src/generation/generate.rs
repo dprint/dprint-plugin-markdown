@@ -2547,6 +2547,16 @@ fn has_tab(text: &str) -> bool {
   memchr::memchr(b'\t', text.as_bytes()).is_some()
 }
 
+/// The width the text is displayed with, which is its length when it's all
+/// printable ascii.
+fn text_width(text: &str) -> usize {
+  if text.bytes().all(|b| (0x20..0x7f).contains(&b)) {
+    text.len()
+  } else {
+    UnicodeWidthStr::width(text)
+  }
+}
+
 /// Whether the destination has to be written within pointy brackets, which is
 /// when it starts with `<`, holds a space or an ascii control character, or has
 /// unbalanced parentheses.
@@ -3358,7 +3368,7 @@ fn gen_table<'a>(table: &Table<'a>, context: &mut Context<'a>) -> PrintItems<'a>
     };
     GeneratedCell {
       items,
-      width: UnicodeWidthStr::width(text.as_str()),
+      width: text_width(text.as_str()),
       ends_with_escape: ends_with_escape(&text),
     }
   }
@@ -3512,7 +3522,7 @@ fn measure_longest_line_width<'a>(items: PrintItems<'a>, max_width: u32) -> usiz
   // (ex. the two spaces of a hard break)
   rendered
     .lines()
-    .map(|line| UnicodeWidthStr::width(line.trim_end_matches(WHITESPACE)))
+    .map(|line| text_width(line.trim_end_matches(WHITESPACE)))
     .max()
     .unwrap_or(0)
 }
