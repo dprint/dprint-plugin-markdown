@@ -249,7 +249,7 @@ fn push_pairable_runs(span: Span, file_text: &str, pairable: &mut Vec<(Span, cha
 /// Pushes the length of each run of backticks within the text that isn't
 /// escaped, which is a run a code span's delimiter could be paired with.
 fn push_backtick_runs(text: &str, runs: &mut Vec<usize>) {
-  if !text.contains('`') {
+  if memchr::memchr(b'`', text.as_bytes()).is_none() {
     return;
   }
   // both characters are ascii, so they're never a byte of another character
@@ -1534,7 +1534,7 @@ fn gen_str<'a>(text: &'a str, text_start: Option<usize>, context: &mut Context<'
         last_char: None,
         last_word_ends_with_backslash: false,
         current_word: None,
-        writes_words_as_they_are: !context.configuration.wrap_unspaced_scripts && !text.contains('\t'),
+        writes_words_as_they_are: !context.configuration.wrap_unspaced_scripts && !has_tab(text),
         context,
       }
     }
@@ -2008,11 +2008,7 @@ fn unescaped_delimiter_runs(text: &str) -> impl Iterator<Item = (usize, usize, c
   let bytes = text.as_bytes();
   let mut index = 0;
   std::iter::from_fn(move || {
-    while let Some(offset) = bytes
-      .get(index..)?
-      .iter()
-      .position(|b| matches!(b, b'\\' | b'*' | b'_'))
-    {
+    while let Some(offset) = memchr::memchr3(b'\\', b'*', b'_', bytes.get(index..)?) {
       let start = index + offset;
       let byte = bytes[start];
       if byte == b'\\' {
@@ -2536,7 +2532,7 @@ fn gen_word_with_unspaced_script_breaks<'a>(word: &'a str, context: &Context<'a>
 /// can't be handed one as part of a string.
 fn gen_text_with_tabs<'a>(arena: &'a Arena, text: &'a str) -> PrintItems<'a> {
   let mut items = PrintItems::new(arena);
-  if !text.contains('\t') {
+  if !has_tab(text) {
     items.push_str_runtime_width_computed(text);
     return items;
   }
@@ -2550,6 +2546,10 @@ fn gen_text_with_tabs<'a>(arena: &'a Arena, text: &'a str) -> PrintItems<'a> {
     }
   }
   items
+}
+
+fn has_tab(text: &str) -> bool {
+  memchr::memchr(b'\t', text.as_bytes()).is_some()
 }
 
 /// Whether the destination has to be written within pointy brackets, which is
