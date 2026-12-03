@@ -228,6 +228,9 @@ pub struct Context<'a> {
   block_end: Option<usize>,
   /// The line breaks between the nodes being written that aren't written out.
   dropped_breaks: DroppedBreaks,
+  /// Whether the file holds a character of a script written without spaces,
+  /// without which no line break is dropped.
+  has_unspaced_script: bool,
   /// The delimiter runs of the block being written, once its content is being
   /// written.
   delimiter_runs: Option<DelimiterRuns>,
@@ -298,6 +301,7 @@ impl<'a> Context<'a> {
       line_start_texts: LineStarts::default(),
       block_end: None,
       dropped_breaks: Default::default(),
+      has_unspaced_script: has_unspaced_script(file_text),
       delimiter_runs: None,
       decoration_delimiters: std::cell::RefCell::new(HashMap::new()),
       list_marker: ListItemMarker {
@@ -585,6 +589,12 @@ impl<'a> Context<'a> {
     self.block_end.is_some_and(|end| position < end)
   }
 
+  /// Whether the file holds a character of a script written without spaces
+  /// between its words.
+  pub fn has_unspaced_script(&self) -> bool {
+    self.has_unspaced_script
+  }
+
   /// Generates a run of nodes, `dropped` holding the line breaks within it and
   /// everything nested in it that aren't written out.
   pub fn with_dropped_breaks<T>(&mut self, dropped: DroppedBreaks, func: impl FnOnce(&mut Context<'a>) -> T) -> T {
@@ -780,6 +790,34 @@ impl<'a> Context<'a> {
 
     count_new_lines(&self.file_text[start..end])
   }
+}
+
+/// Whether the text holds a character of a script written without spaces
+/// between its words.
+fn has_unspaced_script(text: &str) -> bool {
+  // the lowest of those characters is U+2E80 (see `is_unspaced_script`), so each one is
+  // encoded starting with a byte of at least 0xE2 and only the chunks holding one are decoded
+  const CHUNK: usize = 64;
+  let bytes = text.as_bytes();
+  let mut start = 0;
+  while start < bytes.len() {
+    let end = (start + CHUNK).min(bytes.len());
+    if bytes[start..end].iter().fold(0, |max, b| max.max(*b)) >= 0xE2 {
+      let mut from = start;
+      while !text.is_char_boundary(from) {
+        from -= 1;
+      }
+      let mut to = (end + 3).min(bytes.len());
+      while !text.is_char_boundary(to) {
+        to -= 1;
+      }
+      if text[from..to].chars().any(crate::generation::utils::is_unspaced_script) {
+        return true;
+      }
+    }
+    start = end;
+  }
+  false
 }
 
 /// Whether the code block tag says the code is markdown, ignoring case.
