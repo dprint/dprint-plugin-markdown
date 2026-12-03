@@ -39,7 +39,7 @@ path = "tests/html_parser_spec_test.rs"
 harness = false
 
 [dependencies]
-dprint-core = { version = "0.79.0", features = ["formatting"] }
+dprint-core = { version = "0.80.0", features = ["formatting"] }
 dprint-core-macros = "0.1.0"
 memchr = "2"
 serde = { version = "1.0.144", features = ["derive"] }
