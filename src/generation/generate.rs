@@ -1486,8 +1486,18 @@ fn gen_str<'a>(text: &'a str, text_start: Option<usize>, context: &mut Context<'
 
   let mut text_builder = TextBuilder::new(text, text_start, context);
 
-  for (index, c) in text.char_indices() {
-    text_builder.add_char(index, c);
+  // a line break within a block reaches the formatter as a soft break of its
+  // own, so a space is the only whitespace that separates the words here
+  let mut word_start = 0;
+  for space in memchr::memchr_iter(b' ', text.as_bytes()) {
+    if space > word_start {
+      text_builder.current_word = Some((word_start, space));
+    }
+    text_builder.flush_current_word();
+    word_start = space + 1;
+  }
+  if word_start < text.len() {
+    text_builder.current_word = Some((word_start, text.len()));
   }
 
   return text_builder.build();
@@ -1542,21 +1552,6 @@ fn gen_str<'a>(text: &'a str, text_start: Option<usize>, context: &mut Context<'
     pub fn build(mut self) -> PrintItems<'a> {
       self.flush_current_word();
       self.items
-    }
-
-    pub fn add_char(&mut self, index: usize, character: char) {
-      // a line break within a block reaches the formatter as a soft break of
-      // its own, so a space is the only whitespace that gets here
-      if character == ' ' {
-        self.flush_current_word();
-        return;
-      }
-
-      let end = index + character.len_utf8();
-      match self.current_word.as_mut() {
-        Some((_, word_end)) => *word_end = end,
-        None => self.current_word = Some((index, end)),
-      }
     }
 
     fn flush_current_word(&mut self) {
