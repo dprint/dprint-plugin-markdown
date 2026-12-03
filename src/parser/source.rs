@@ -176,17 +176,13 @@ pub fn source_lines<'a>(source: &'a str, bump: &'a Bump) -> &'a [ContentLine<'a>
   let bytes = source.as_bytes();
   let mut index = 0;
 
-  while index < bytes.len() {
+  while let Some(offset) = memchr::memchr2(b'\n', b'\r', &bytes[index..]) {
+    index += offset;
     // a line ends at a newline, at a carriage return and the newline that
     // follows it, and at a carriage return written on its own
     let next = match bytes[index] {
-      b'\n' => index + 1,
       b'\r' if bytes.get(index + 1) == Some(&b'\n') => index + 2,
-      b'\r' => index + 1,
-      _ => {
-        index += 1;
-        continue;
-      }
+      _ => index + 1,
     };
     lines.push(ContentLine {
       start,
