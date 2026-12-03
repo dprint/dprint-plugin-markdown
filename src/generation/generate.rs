@@ -285,7 +285,7 @@ fn dropped_breaks(nodes: &[Node], context: &Context) -> DroppedBreaks {
   let mut dropped = DroppedBreaks::default();
   // a reference is matched by the text of its label, so a break written within
   // one is part of what it's matched by and has to stay
-  if context.is_preserving_decorations() {
+  if context.is_preserving_decorations() || !context.has_unspaced_script() {
     return dropped;
   }
   push_dropped_breaks(nodes, context, &mut dropped);
