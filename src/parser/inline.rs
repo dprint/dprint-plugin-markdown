@@ -138,9 +138,7 @@ impl<'a> InlineText<'a> {
         offsets.push(line.start as u32);
       }
       text.push_str(line.text);
-      for i in 0..line.text.len() {
-        offsets.push((line.start + i) as u32);
-      }
+      offsets.extend(line.start as u32..line.end() as u32);
     }
     offsets.push(lines.last().unwrap().end() as u32);
 
@@ -995,7 +993,7 @@ impl<'a, 'b> InlineParser<'a, 'b> {
 /// Drops the holes emphasis left behind, keeping the nodes in order and
 /// leaving the buffer they were read into empty for the next block.
 fn compact<'a>(nodes: &mut Vec<Option<Node<'a>>>, bump: &'a Bump) -> BumpVec<'a, Node<'a>> {
-  let mut result = BumpVec::with_capacity_in(nodes.len(), bump);
+  let mut result = BumpVec::with_capacity_in(nodes.iter().filter(|node| node.is_some()).count(), bump);
   result.extend(nodes.drain(..).flatten());
   result
 }
