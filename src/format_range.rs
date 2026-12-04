@@ -94,7 +94,7 @@ pub fn format_text_range(
     replacement.text,
     &file_text[bom_len + replacement.original.end..]
   );
-  if crate::format_text::is_same_text(&result, file_text) {
+  if dprint_core::plugins::is_same_text(&result, file_text) {
     Ok(None)
   } else {
     Ok(Some(result))
