@@ -3,9 +3,11 @@ use std::path::PathBuf;
 use dprint_core::configuration::ConfigKeyMap;
 use dprint_core::configuration::GlobalConfiguration;
 use dprint_core::generate_plugin_code;
+use dprint_core::plugins::decode_file_bytes;
 use dprint_core::plugins::CheckConfigUpdatesMessage;
 use dprint_core::plugins::ConfigChange;
 use dprint_core::plugins::ConfigChangeKind;
+use dprint_core::plugins::FileEncoding;
 use dprint_core::plugins::FileMatchingInfo;
 use dprint_core::plugins::FormatError as CoreFormatError;
 use dprint_core::plugins::FormatRange;
@@ -93,7 +95,7 @@ impl SyncPluginHandler<Configuration> for MarkdownPluginHandler {
     request: SyncFormatRequest<Configuration>,
     mut format_with_host: impl FnMut(SyncHostFormatRequest) -> FormatResult,
   ) -> FormatResult {
-    let file_text = String::from_utf8(request.file_bytes)?;
+    let (file_text, encoding) = decode_file_bytes(request.file_bytes)?;
     let config = request.config.clone();
     let format_code_block_text = |tag: &str, file_text: &str, line_width: u32| {
       if let Some(ext) = tag_to_extension(tag, &config) {
@@ -122,7 +124,16 @@ impl SyncPluginHandler<Configuration> for MarkdownPluginHandler {
         Ok(None)
       }
     };
-    return match request.range {
+    // the range is byte offsets into the file, so it's moved past a utf-8 bom
+    // and a utf-16 file is formatted whole
+    let range = match encoding {
+      FileEncoding::Utf8 => request.range,
+      FileEncoding::Utf8Bom => request
+        .range
+        .map(|range| range.start.saturating_sub(3)..range.end.saturating_sub(3)),
+      FileEncoding::Utf16Le | FileEncoding::Utf16Be => None,
+    };
+    return match range {
       Some(range) => crate::format_range::format_text_range(
         &file_text,
         range,
@@ -132,7 +143,7 @@ impl SyncPluginHandler<Configuration> for MarkdownPluginHandler {
       ),
       None => crate::format_text::format_text(&file_text, request.config, request.arena_pool, format_code_block_text),
     }
-    .map(|maybe_text| maybe_text.map(|t| t.into_bytes()))
+    .map(|maybe_text| maybe_text.map(|text| encoding.encode(text)))
     .map_err(CoreFormatError::new);
 
     fn tag_to_extension<'a>(tag: &str, config: &'a Configuration) -> Option<&'a str> {
