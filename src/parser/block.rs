@@ -636,10 +636,13 @@ impl<'a, 'c> BlockParser<'a, 'c> {
     let header_line = lines[delimiter_index - 1];
     let header = TableHead {
       span: header_line.trim_end().span(),
-      cells: self.parse_table_cells(header_line).into_bump_slice(),
+      cells: self
+        .context
+        .bump
+        .alloc_slice_fill_iter(self.parse_table_cells(header_line)),
     };
 
-    let mut rows = BumpVec::with_capacity_in(lines.len() - delimiter_index - 1, self.context.bump);
+    let mut rows = Vec::new();
     let mut end = delimiter_index + 1;
     while end < lines.len() {
       let line = lines[end];
@@ -662,7 +665,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
       }
       rows.push(TableRow {
         span: line.trim_end().span(),
-        cells: cells.into_bump_slice(),
+        cells: self.context.bump.alloc_slice_fill_iter(cells),
       });
       end += 1;
     }
@@ -672,15 +675,15 @@ impl<'a, 'c> BlockParser<'a, 'c> {
         span: Span::new(header_line.rest_start(), lines[end - 1].trim_end().end()),
         header,
         column_alignment,
-        rows: rows.into_bump_slice(),
+        rows: self.context.bump.alloc_slice_fill_iter(rows),
       }
       .into(),
     );
     end
   }
 
-  fn parse_table_cells(&self, line: ContentLine<'a>) -> BumpVec<'a, TableCell<'a>> {
-    let mut cells = BumpVec::new_in(self.context.bump);
+  fn parse_table_cells(&self, line: ContentLine<'a>) -> Vec<TableCell<'a>> {
+    let mut cells = Vec::new();
     for (start, end) in table_cell_ranges(line.rest(), self.context.bump) {
       let mut cell = line.trimmed();
       cell = cell.strip_bytes(start);
