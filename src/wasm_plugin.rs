@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use dprint_core::configuration::ConfigKeyMap;
 use dprint_core::configuration::GlobalConfiguration;
 use dprint_core::generate_plugin_code;
+use dprint_core::plugins::decode_file_bytes;
 use dprint_core::plugins::CheckConfigUpdatesMessage;
 use dprint_core::plugins::ConfigChange;
 use dprint_core::plugins::ConfigChangeKind;
@@ -93,7 +94,7 @@ impl SyncPluginHandler<Configuration> for MarkdownPluginHandler {
     request: SyncFormatRequest<Configuration>,
     mut format_with_host: impl FnMut(SyncHostFormatRequest) -> FormatResult,
   ) -> FormatResult {
-    let file_text = String::from_utf8(request.file_bytes)?;
+    let (file_text, encoding) = decode_file_bytes(request.file_bytes)?;
     let config = request.config.clone();
     let format_code_block_text = |tag: &str, file_text: &str, line_width: u32| {
       if let Some(ext) = tag_to_extension(tag, &config) {
@@ -122,7 +123,8 @@ impl SyncPluginHandler<Configuration> for MarkdownPluginHandler {
         Ok(None)
       }
     };
-    return match request.range {
+    let range = request.range.map(|range| encoding.text_range(&file_text, range));
+    return match range {
       Some(range) => crate::format_range::format_text_range(
         &file_text,
         range,
@@ -132,7 +134,7 @@ impl SyncPluginHandler<Configuration> for MarkdownPluginHandler {
       ),
       None => crate::format_text::format_text(&file_text, request.config, request.arena_pool, format_code_block_text),
     }
-    .map(|maybe_text| maybe_text.map(|t| t.into_bytes()))
+    .map(|maybe_text| maybe_text.map(|text| encoding.encode(text)))
     .map_err(CoreFormatError::new);
 
     fn tag_to_extension<'a>(tag: &str, config: &'a Configuration) -> Option<&'a str> {
