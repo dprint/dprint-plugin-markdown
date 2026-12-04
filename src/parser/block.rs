@@ -53,7 +53,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
   }
 
   fn parse_blocks_within(&self, lines: &[ContentLine<'a>]) -> BumpVec<'a, Node<'a>> {
-    let mut nodes = BumpVec::new_in(self.context.bump);
+    let mut nodes = take_nodes();
     let mut index = 0;
     while index < lines.len() {
       if lines[index].is_blank() {
@@ -66,11 +66,11 @@ impl<'a, 'c> BlockParser<'a, 'c> {
       debug_assert!(end > index, "no block was read at line {}", index);
       index = end.max(index + 1);
     }
-    nodes
+    finish_nodes(nodes, self.context.bump)
   }
 
   /// Parses the block starting at `index`, returning the line to continue at.
-  fn parse_block(&self, lines: &[ContentLine<'a>], index: usize, nodes: &mut BumpVec<'a, Node<'a>>) -> usize {
+  fn parse_block(&self, lines: &[ContentLine<'a>], index: usize, nodes: &mut Vec<Node<'a>>) -> usize {
     let line = lines[index];
 
     // a line the container above took as the lazy continuation of a paragraph
@@ -105,7 +105,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
 
   // ==== leaf blocks ====
 
-  fn parse_atx_heading(&self, lines: &[ContentLine<'a>], index: usize, nodes: &mut BumpVec<'a, Node<'a>>) -> usize {
+  fn parse_atx_heading(&self, lines: &[ContentLine<'a>], index: usize, nodes: &mut Vec<Node<'a>>) -> usize {
     let line = lines[index].trimmed();
     let level = atx_heading_level(line.text).unwrap();
     let content = line.strip_bytes(level as usize).strip_columns(usize::MAX).trim_end();
@@ -132,7 +132,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
     index + 1
   }
 
-  fn parse_fenced_code(&self, lines: &[ContentLine<'a>], index: usize, nodes: &mut BumpVec<'a, Node<'a>>) -> usize {
+  fn parse_fenced_code(&self, lines: &[ContentLine<'a>], index: usize, nodes: &mut Vec<Node<'a>>) -> usize {
     let open_line = lines[index];
     let indent = open_line.indent_columns();
     let fence = code_fence(open_line.rest()).unwrap();
@@ -180,7 +180,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
     end
   }
 
-  fn parse_indented_code(&self, lines: &[ContentLine<'a>], index: usize, nodes: &mut BumpVec<'a, Node<'a>>) -> usize {
+  fn parse_indented_code(&self, lines: &[ContentLine<'a>], index: usize, nodes: &mut Vec<Node<'a>>) -> usize {
     let mut end = index;
     let mut content_end = index;
     while end < lines.len() {
@@ -213,7 +213,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
     content_end
   }
 
-  fn parse_html_block(&self, lines: &[ContentLine<'a>], index: usize, nodes: &mut BumpVec<'a, Node<'a>>) -> usize {
+  fn parse_html_block(&self, lines: &[ContentLine<'a>], index: usize, nodes: &mut Vec<Node<'a>>) -> usize {
     let kind = html_block_kind(lines[index].rest(), false).unwrap();
     let mut end = index;
     while end < lines.len() {
@@ -249,8 +249,8 @@ impl<'a, 'c> BlockParser<'a, 'c> {
 
   // ==== container blocks ====
 
-  fn parse_block_quote(&self, lines: &[ContentLine<'a>], index: usize, nodes: &mut BumpVec<'a, Node<'a>>) -> usize {
-    let mut content = BumpVec::with_capacity_in(gathered_line_capacity(lines, index), self.context.bump);
+  fn parse_block_quote(&self, lines: &[ContentLine<'a>], index: usize, nodes: &mut Vec<Node<'a>>) -> usize {
+    let mut content = take_lines();
     let mut end = index;
     let mut paragraph = OpenParagraph::new(self.context.bump);
 
@@ -276,19 +276,15 @@ impl<'a, 'c> BlockParser<'a, 'c> {
     }
 
     let span = Span::new(lines[index].rest_start(), lines[end - 1].trim_end().end());
-    nodes.push(
-      BlockQuote {
-        span,
-        children: self.parse_blocks(&content).into_bump_slice(),
-      }
-      .into(),
-    );
+    let children = self.parse_blocks(&content).into_bump_slice();
+    give_lines(content);
+    nodes.push(BlockQuote { span, children }.into());
     end
   }
 
-  fn parse_list(&self, lines: &[ContentLine<'a>], index: usize, nodes: &mut BumpVec<'a, Node<'a>>) -> usize {
+  fn parse_list(&self, lines: &[ContentLine<'a>], index: usize, nodes: &mut Vec<Node<'a>>) -> usize {
     let first = list_marker(lines[index].rest()).unwrap();
-    let mut items: BumpVec<'a, Node<'a>> = BumpVec::new_in(self.context.bump);
+    let mut items = take_nodes();
     let mut end = index;
 
     while end < lines.len() {
@@ -317,6 +313,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
 
     // any blank lines that followed the last item aren't part of the list
     let last_line = items.last().map(|item| item.span().end).unwrap_or(lines[index].end());
+    let items = finish_nodes(items, self.context.bump);
     nodes.push(
       List {
         span: Span::new(lines[index].rest_start(), last_line),
@@ -346,7 +343,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
     // its lines have already had stripped off them
     let content_indent = lines[index].indent_columns() + marker.len + spaces;
 
-    let mut content = BumpVec::with_capacity_in(gathered_line_capacity(lines, index), self.context.bump);
+    let mut content = take_lines();
     content.push(after_marker.strip_columns(spaces));
     // an item may begin with at most one blank line, so a second one before
     // any content ends it
@@ -400,6 +397,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
 
     let (task_marker, content) = split_task_list_marker(content);
     let mut children = self.parse_blocks(&content);
+    give_lines(content);
     remove_indent_beside_marker(&mut children, self.source);
     let (children, sub_lists) = split_trailing_lists(children.into_bump_slice());
 
@@ -413,17 +411,12 @@ impl<'a, 'c> BlockParser<'a, 'c> {
     (item, end)
   }
 
-  fn parse_footnote_definition(
-    &self,
-    lines: &[ContentLine<'a>],
-    index: usize,
-    nodes: &mut BumpVec<'a, Node<'a>>,
-  ) -> usize {
+  fn parse_footnote_definition(&self, lines: &[ContentLine<'a>], index: usize, nodes: &mut Vec<Node<'a>>) -> usize {
     let start_line = lines[index].trimmed();
     let name = footnote_definition_name(start_line.text).unwrap();
     let marker_len = name.len() + 4; // `[^` + name + `]:`
 
-    let mut content = BumpVec::with_capacity_in(gathered_line_capacity(lines, index), self.context.bump);
+    let mut content = take_lines();
     content.push(start_line.strip_bytes(marker_len).strip_columns(usize::MAX));
     let mut paragraph = OpenParagraph::new(self.context.bump);
     paragraph.push(content[0]);
@@ -460,6 +453,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
     let end = last_content;
 
     let mut children = self.parse_blocks(&content);
+    give_lines(content);
     remove_indent_beside_marker(&mut children, self.source);
 
     nodes.push(
@@ -477,7 +471,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
 
   /// Gathers the lines of a paragraph, which may end up being a setext
   /// heading, a table or a definition list instead.
-  fn parse_paragraph(&self, lines: &[ContentLine<'a>], index: usize, nodes: &mut BumpVec<'a, Node<'a>>) -> usize {
+  fn parse_paragraph(&self, lines: &[ContentLine<'a>], index: usize, nodes: &mut Vec<Node<'a>>) -> usize {
     // the definitions a paragraph begins with are blocks of their own, and the
     // rest of it carries on as the paragraph they were taken from -- so what
     // follows them only starts a block of its own if it could have interrupted
@@ -559,7 +553,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
     end
   }
 
-  fn push_paragraph(&self, content: &[ContentLine<'a>], nodes: &mut BumpVec<'a, Node<'a>>) {
+  fn push_paragraph(&self, content: &[ContentLine<'a>], nodes: &mut Vec<Node<'a>>) {
     if content.is_empty() {
       return;
     }
@@ -583,7 +577,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
     &self,
     lines: &[ContentLine<'a>],
     index: usize,
-    nodes: &mut BumpVec<'a, Node<'a>>,
+    nodes: &mut Vec<Node<'a>>,
   ) -> usize {
     // a definition opens with its label, so a block that starts with anything
     // else holds none and doesn't have to be gathered up to be looked through
@@ -631,7 +625,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
     lines: &[ContentLine<'a>],
     delimiter_index: usize,
     column_alignment: &'a [ColumnAlignment],
-    nodes: &mut BumpVec<'a, Node<'a>>,
+    nodes: &mut Vec<Node<'a>>,
   ) -> usize {
     let header_line = lines[delimiter_index - 1];
     let header = TableHead {
@@ -704,12 +698,12 @@ impl<'a, 'c> BlockParser<'a, 'c> {
     lines: &[ContentLine<'a>],
     marker_index: usize,
     titles: &[ContentLine<'a>],
-    nodes: &mut BumpVec<'a, Node<'a>>,
+    nodes: &mut Vec<Node<'a>>,
   ) -> usize {
     // the list begins where its first term does, which has to be read before
     // the loop below replaces `titles` with the next group of them
     let list_start = titles.first().unwrap_or(&lines[marker_index]).rest_start();
-    let mut children = BumpVec::new_in(self.context.bump);
+    let mut children = take_nodes();
     let mut end = marker_index;
     let mut titles = titles;
 
@@ -743,17 +737,13 @@ impl<'a, 'c> BlockParser<'a, 'c> {
       end = group_end;
     }
 
-    nodes.push(
-      DefinitionList {
-        span: Span::new(list_start, children.last().unwrap().span().end),
-        children: children.into_bump_slice(),
-      }
-      .into(),
-    );
+    let span = Span::new(list_start, children.last().unwrap().span().end);
+    let children = finish_nodes(children, self.context.bump).into_bump_slice();
+    nodes.push(DefinitionList { span, children }.into());
     end
   }
 
-  fn parse_definition(&self, lines: &[ContentLine<'a>], index: usize, children: &mut BumpVec<'a, Node<'a>>) -> usize {
+  fn parse_definition(&self, lines: &[ContentLine<'a>], index: usize, children: &mut Vec<Node<'a>>) -> usize {
     let start_line = lines[index].trimmed();
     let after_marker = start_line.strip_bytes(1);
     let spaces = after_marker.indent_columns();
@@ -764,7 +754,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
     };
     let content_indent = lines[index].indent_columns() + 1 + spaces;
 
-    let mut content = BumpVec::with_capacity_in(gathered_line_capacity(lines, index), self.context.bump);
+    let mut content = take_lines();
     content.push(after_marker.strip_columns(spaces));
     let mut paragraph = OpenParagraph::new(self.context.bump);
     paragraph.push(content[0]);
@@ -804,6 +794,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
     let end = last_content;
 
     let mut definition_children = self.parse_blocks(&content);
+    give_lines(content);
     remove_indent_beside_marker(&mut definition_children, self.source);
     children.push(
       DefinitionListDefinition {
@@ -1623,14 +1614,6 @@ fn table_delimiter_row<'b>(text: &str, header: &str, bump: &'b Bump) -> Option<&
 
 // ==== small helpers ====
 
-/// How much room to make for the lines a container is about to gather up.
-///
-/// Most of them run to only a few lines, so this is what it takes to hold one
-/// of those without growing rather than a guess at how long this one runs.
-fn gathered_line_capacity(lines: &[ContentLine<'_>], index: usize) -> usize {
-  (lines.len() - index).min(8)
-}
-
 fn skip_blank_lines(lines: &[ContentLine<'_>], index: usize) -> usize {
   let mut index = index;
   while index < lines.len() && lines[index].is_blank() {
@@ -1640,9 +1623,7 @@ fn skip_blank_lines(lines: &[ContentLine<'_>], index: usize) -> usize {
 }
 
 /// Splits a `[ ]` or `[x]` task list marker off the start of an item's content.
-fn split_task_list_marker<'a>(
-  content: BumpVec<'a, ContentLine<'a>>,
-) -> (Option<TaskListMarker>, BumpVec<'a, ContentLine<'a>>) {
+fn split_task_list_marker<'a>(content: Vec<ContentLine<'a>>) -> (Option<TaskListMarker>, Vec<ContentLine<'a>>) {
   let Some(first) = content.first() else {
     return (None, content);
   };
@@ -1693,4 +1674,67 @@ fn split_trailing_lists<'a>(children: &'a [Node<'a>]) -> (&'a [Node<'a>], &'a [N
     .map(|index| index + 1)
     .unwrap_or(0);
   children.split_at(first_trailing)
+}
+
+// ==== reused buffers ====
+
+// the lines a container gathers and the nodes a block list collects are kept in
+// heap buffers that are reused between blocks and files, and only the nodes are
+// copied into the arena, once they're all read, so the arena doesn't keep every
+// size a list grew through -- the buffers are kept empty, with `'static` standing
+// in for the lifetime of whichever file they're used for next
+thread_local! {
+  static LINE_BUFFERS: std::cell::RefCell<Vec<Vec<ContentLine<'static>>>> = const { std::cell::RefCell::new(Vec::new()) };
+  static NODE_BUFFERS: std::cell::RefCell<Vec<Vec<Node<'static>>>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn take_lines<'a>() -> Vec<ContentLine<'a>> {
+  let lines = LINE_BUFFERS.with(|buffers| buffers.borrow_mut().pop());
+  lines.map(recycle).unwrap_or_default()
+}
+
+fn give_lines(lines: Vec<ContentLine<'_>>) {
+  let lines = recycle(lines);
+  LINE_BUFFERS.with(|buffers| buffers.borrow_mut().push(lines));
+}
+
+fn take_nodes<'a>() -> Vec<Node<'a>> {
+  let nodes = NODE_BUFFERS.with(|buffers| buffers.borrow_mut().pop());
+  nodes.map(recycle).unwrap_or_default()
+}
+
+/// Moves the nodes into the arena at their final size and gives back the buffer.
+fn finish_nodes<'a>(mut nodes: Vec<Node<'a>>, bump: &'a Bump) -> BumpVec<'a, Node<'a>> {
+  let result = BumpVec::from_iter_in(nodes.drain(..), bump);
+  let nodes = recycle(nodes);
+  NODE_BUFFERS.with(|buffers| buffers.borrow_mut().push(nodes));
+  result
+}
+
+/// Empties a buffer and reuses its memory for one of another lifetime.
+///
+/// Collecting a vector's own iterator back into a vector of the same layout
+/// reuses its allocation, so this keeps the capacity without copying anything.
+fn recycle<T, U>(buffer: Vec<T>) -> Vec<U> {
+  buffer.into_iter().filter_map(|_| None).collect()
+}
+
+#[cfg(test)]
+mod test {
+  use super::*;
+
+  #[test]
+  fn recycle_keeps_memory() {
+    let lines: Vec<ContentLine<'_>> = Vec::with_capacity(10);
+    let ptr = lines.as_ptr() as usize;
+    let lines: Vec<ContentLine<'static>> = recycle(lines);
+    assert_eq!(lines.as_ptr() as usize, ptr);
+    assert_eq!(lines.capacity(), 10);
+
+    let nodes: Vec<Node<'_>> = Vec::with_capacity(10);
+    let ptr = nodes.as_ptr() as usize;
+    let nodes: Vec<Node<'static>> = recycle(nodes);
+    assert_eq!(nodes.as_ptr() as usize, ptr);
+    assert_eq!(nodes.capacity(), 10);
+  }
 }

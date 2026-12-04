@@ -74,11 +74,16 @@ pub fn parse<'a>(source: &'a str, bump: &'a Bump) -> Result<SourceFile<'a>, Pars
     too_deep: Default::default(),
   };
 
-  let mut children = BumpVec::new_in(bump);
-  if let Some(metadata) = metadata {
-    children.push(metadata.into());
-  }
-  children.extend(parser.parse_blocks(&lines[body_start..]));
+  let blocks = parser.parse_blocks(&lines[body_start..]);
+  let children = match metadata {
+    Some(metadata) => {
+      let mut children = BumpVec::with_capacity_in(blocks.len() + 1, bump);
+      children.push(metadata.into());
+      children.extend(blocks);
+      children
+    }
+    None => blocks,
+  };
   if parser.too_deep.get() {
     return Err(ParseError::TooDeep {
       limit: block::MAX_NESTING,
