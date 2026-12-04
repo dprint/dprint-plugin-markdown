@@ -7,7 +7,6 @@ use dprint_core::plugins::decode_file_bytes;
 use dprint_core::plugins::CheckConfigUpdatesMessage;
 use dprint_core::plugins::ConfigChange;
 use dprint_core::plugins::ConfigChangeKind;
-use dprint_core::plugins::FileEncoding;
 use dprint_core::plugins::FileMatchingInfo;
 use dprint_core::plugins::FormatError as CoreFormatError;
 use dprint_core::plugins::FormatRange;
@@ -124,15 +123,7 @@ impl SyncPluginHandler<Configuration> for MarkdownPluginHandler {
         Ok(None)
       }
     };
-    // the range is byte offsets into the file, so it's moved past a utf-8 bom
-    // and a utf-16 file is formatted whole
-    let range = match encoding {
-      FileEncoding::Utf8 => request.range,
-      FileEncoding::Utf8Bom => request
-        .range
-        .map(|range| range.start.saturating_sub(3)..range.end.saturating_sub(3)),
-      FileEncoding::Utf16Le | FileEncoding::Utf16Be => None,
-    };
+    let range = request.range.map(|range| encoding.text_range(&file_text, range));
     return match range {
       Some(range) => crate::format_range::format_text_range(
         &file_text,
