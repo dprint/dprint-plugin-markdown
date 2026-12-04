@@ -716,7 +716,7 @@ fn gen_heading<'a>(heading: &Heading<'a>, context: &mut Context<'a>) -> PrintIte
       .first()
       .is_some_and(|child| child.starts_block_at_block_start(context.file_text))
   {
-    let children = gen_nodes(heading.children, context);
+    let children = context.with_maybe_no_new_lines(|context| gen_nodes(heading.children, context));
     let (children, cloned_children) = clone_items(children);
 
     // render the heading text with the actual line width so wrapping is
@@ -739,7 +739,9 @@ fn gen_heading<'a>(heading: &Heading<'a>, context: &mut Context<'a>) -> PrintIte
 
   // atx headings apply to all levels.
   let escaped = closing_hashes_start(heading);
-  let children = context.with_escaped_closing_hashes(escaped, |context| gen_nodes(heading.children, context));
+  let children = context.with_maybe_no_new_lines(|context| {
+    context.with_escaped_closing_hashes(escaped, |context| gen_nodes(heading.children, context))
+  });
   return gen_atx_heading(heading.level, children);
 
   /// Where the text an atx heading ends with starts, when it ends with hashes
@@ -2941,7 +2943,9 @@ fn gen_term<'a>(title: &DefinitionListTitle<'a>, context: &mut Context<'a>) -> P
     if index > 0 {
       items.push_signal(Signal::NewLine);
     }
-    items.extend(context.with_no_text_wrap(|context| ir_helpers::with_no_new_lines(gen_nodes(term, context))));
+    items.extend(context.with_maybe_no_new_lines(|context| {
+      context.with_no_text_wrap(|context| ir_helpers::with_no_new_lines(gen_nodes(term, context)))
+    }));
   }
 
   items
@@ -3417,7 +3421,7 @@ fn gen_table_rows_as_written<'a>(table: &Table<'a>, context: &Context<'a>) -> Pr
 }
 
 fn gen_table_cell<'a>(table_cell: &TableCell<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
-  gen_nodes(table_cell.children, context)
+  context.with_maybe_no_new_lines(|context| gen_nodes(table_cell.children, context))
 }
 
 fn gen_metadata_block<'a>(node: &MetadataBlock<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
@@ -3763,7 +3767,7 @@ fn get_newline_wrapping_based_on_config<'a>(context: &Context<'a>, ends_sentence
     // being wrapped, but keeps the line breaks it has when text is maintained
     return match context.configuration.text_wrap {
       TextWrap::Always | TextWrap::Never | TextWrap::Sentence => space(context.arena),
-      TextWrap::Maintain | TextWrap::MaintainAndWrap => new_line_or_space_if_newlines_disabled(context.arena),
+      TextWrap::Maintain | TextWrap::MaintainAndWrap => new_line_or_space(context),
     };
   }
   match context.configuration.text_wrap {
@@ -3776,7 +3780,16 @@ fn get_newline_wrapping_based_on_config<'a>(context: &Context<'a>, ends_sentence
     // a line break can't be written where newlines are being forced off
     // (ex. within a heading), where it stands for the space between the words
     // it separated
-    TextWrap::Maintain | TextWrap::MaintainAndWrap => new_line_or_space_if_newlines_disabled(context.arena),
+    TextWrap::Maintain | TextWrap::MaintainAndWrap => new_line_or_space(context),
+  }
+}
+
+/// A line break, written as a space where newlines may be forced off.
+fn new_line_or_space<'a>(context: &Context<'a>) -> PrintItems<'a> {
+  if context.may_force_no_new_lines_count > 0 {
+    new_line_or_space_if_newlines_disabled(context.arena)
+  } else {
+    Signal::NewLine.into_print_items(context.arena)
   }
 }
 
