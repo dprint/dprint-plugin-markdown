@@ -211,6 +211,9 @@ pub struct Context<'a> {
   /// The start position of the first child of each surrounding block quote.
   block_quote_content_starts: Vec<Option<usize>>,
   text_wrap_disabled_count: u32,
+  /// How many of the surrounding nodes may be written with newlines forced off
+  /// (ex. a heading or a table cell).
+  pub may_force_no_new_lines_count: u32,
   decorations_preserved_count: u32,
   enclosing_decoration: Option<Span>,
   /// Where the text that ends an atx heading starts, when the hashes it ends
@@ -294,6 +297,7 @@ impl<'a> Context<'a> {
       block_quote_base_indents: Vec::new(),
       block_quote_content_starts: Vec::new(),
       text_wrap_disabled_count: 0,
+      may_force_no_new_lines_count: 0,
       decorations_preserved_count: 0,
       enclosing_decoration: None,
       escaped_closing_hashes: None,
@@ -434,6 +438,15 @@ impl<'a> Context<'a> {
       self.is_in_block_quote(),
       self.configuration.max_blank_lines,
     )
+  }
+
+  /// Generates what may end up written with newlines forced off, where a line
+  /// break has to be written as a condition on whether they are.
+  pub fn with_maybe_no_new_lines<T>(&mut self, func: impl FnOnce(&mut Context<'a>) -> T) -> T {
+    self.may_force_no_new_lines_count += 1;
+    let items = func(self);
+    self.may_force_no_new_lines_count -= 1;
+    items
   }
 
   pub fn with_no_text_wrap<T>(&mut self, func: impl FnOnce(&mut Context<'a>) -> T) -> T {
