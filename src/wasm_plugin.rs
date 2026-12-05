@@ -7,6 +7,7 @@ use dprint_core::plugins::decode_file_bytes;
 use dprint_core::plugins::CheckConfigUpdatesMessage;
 use dprint_core::plugins::ConfigChange;
 use dprint_core::plugins::ConfigChangeKind;
+use dprint_core::plugins::FileEncoding;
 use dprint_core::plugins::FileMatchingInfo;
 use dprint_core::plugins::FormatError as CoreFormatError;
 use dprint_core::plugins::FormatRange;
@@ -124,7 +125,10 @@ impl SyncPluginHandler<Configuration> for MarkdownPluginHandler {
       }
     };
     let range = request.range.map(|range| encoding.text_range(&file_text, range));
-    return match range {
+    // formatting the whole file removes a UTF-8 byte order mark, but formatting a range
+    // only changes the range
+    let removes_utf8_bom = range.is_none() && encoding == FileEncoding::Utf8Bom;
+    let result = match range {
       Some(range) => crate::format_range::format_text_range(
         &file_text,
         range,
@@ -134,8 +138,12 @@ impl SyncPluginHandler<Configuration> for MarkdownPluginHandler {
       ),
       None => crate::format_text::format_text(&file_text, request.config, request.arena_pool, format_code_block_text),
     }
-    .map(|maybe_text| maybe_text.map(|text| encoding.encode(text)))
-    .map_err(CoreFormatError::new);
+    .map_err(CoreFormatError::new)?;
+    if removes_utf8_bom {
+      // the file changes even when the text is already formatted, since the mark is removed
+      return Ok(Some(FileEncoding::Utf8.encode(result.unwrap_or(file_text))));
+    }
+    return Ok(result.map(|text| encoding.encode(text)));
 
     fn tag_to_extension<'a>(tag: &str, config: &'a Configuration) -> Option<&'a str> {
       let tag_lower = tag.trim().to_lowercase();
