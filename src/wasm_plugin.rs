@@ -3,11 +3,10 @@ use std::path::PathBuf;
 use dprint_core::configuration::ConfigKeyMap;
 use dprint_core::configuration::GlobalConfiguration;
 use dprint_core::generate_plugin_code;
-use dprint_core::plugins::decode_file_bytes;
+use dprint_core::plugins::format_file_bytes_as_text;
 use dprint_core::plugins::CheckConfigUpdatesMessage;
 use dprint_core::plugins::ConfigChange;
 use dprint_core::plugins::ConfigChangeKind;
-use dprint_core::plugins::FileEncoding;
 use dprint_core::plugins::FileMatchingInfo;
 use dprint_core::plugins::FormatError as CoreFormatError;
 use dprint_core::plugins::FormatRange;
@@ -95,7 +94,6 @@ impl SyncPluginHandler<Configuration> for MarkdownPluginHandler {
     request: SyncFormatRequest<Configuration>,
     mut format_with_host: impl FnMut(SyncHostFormatRequest) -> FormatResult,
   ) -> FormatResult {
-    let (file_text, encoding) = decode_file_bytes(request.file_bytes)?;
     let config = request.config.clone();
     let format_code_block_text = |tag: &str, file_text: &str, line_width: u32| {
       if let Some(ext) = tag_to_extension(tag, &config) {
@@ -124,26 +122,19 @@ impl SyncPluginHandler<Configuration> for MarkdownPluginHandler {
         Ok(None)
       }
     };
-    let range = request.range.map(|range| encoding.text_range(&file_text, range));
-    // formatting the whole file removes a UTF-8 byte order mark, but formatting a range
-    // only changes the range
-    let removes_utf8_bom = range.is_none() && encoding == FileEncoding::Utf8Bom;
-    let result = match range {
-      Some(range) => crate::format_range::format_text_range(
-        &file_text,
-        range,
-        request.config,
-        request.arena_pool,
-        format_code_block_text,
-      ),
-      None => crate::format_text::format_text(&file_text, request.config, request.arena_pool, format_code_block_text),
-    }
-    .map_err(CoreFormatError::new)?;
-    if removes_utf8_bom {
-      // the file changes even when the text is already formatted, since the mark is removed
-      return Ok(Some(FileEncoding::Utf8.encode(result.unwrap_or(file_text))));
-    }
-    return Ok(result.map(|text| encoding.encode(text)));
+    return format_file_bytes_as_text(request.file_bytes, request.range, |file_text, range| {
+      match range {
+        Some(range) => crate::format_range::format_text_range(
+          &file_text,
+          range,
+          request.config,
+          request.arena_pool,
+          format_code_block_text,
+        ),
+        None => crate::format_text::format_text(&file_text, request.config, request.arena_pool, format_code_block_text),
+      }
+      .map_err(CoreFormatError::new)
+    });
 
     fn tag_to_extension<'a>(tag: &str, config: &'a Configuration) -> Option<&'a str> {
       let tag_lower = tag.trim().to_lowercase();
