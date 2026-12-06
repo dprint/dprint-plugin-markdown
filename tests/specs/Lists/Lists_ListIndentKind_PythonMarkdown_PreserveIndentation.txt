@@ -1,0 +1,20 @@
+~~ list.indentKind: pythonMarkdown, codeBlock.preserveIndentation: true ~~
+!! should not move indented code in a list item further over !!
+- a
+
+        b
+          c
+
+1. d
+
+        e
+
+[expect]
+- a
+
+        b
+          c
+
+1. d
+
+        e

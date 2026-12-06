@@ -98,3 +98,13 @@ Term
     <div>
       b
     </div>
+
+!! should line up a list written beside an item's marker with it !!
+* * a
+    * b
+* c
+
+[expect]
+- - a
+      - b
+- c
