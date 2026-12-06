@@ -1033,6 +1033,13 @@ fn gen_code_block<'a>(code_block: &CodeBlock<'a>, position: NodePosition, contex
   } else {
     code_text.trim_end_matches(WHITESPACE)
   };
+  // the indentation the formatter wrote the content holding indented code
+  // with isn't the code's own
+  let code_text = if code_block.is_fenced() || position.marker.is_some() {
+    code_text
+  } else {
+    context.alloc_cow_str(utils::strip_line_indents(code_text, context.content_pad()))
+  };
   let code_text = if context.configuration.code_block_preserve_indentation {
     code_text
   } else {
@@ -2833,6 +2840,13 @@ fn gen_list<'a>(list: &List<'a>, is_alternate: bool, context: &mut Context<'a>) 
       let marker_width = prefix_text.chars().count() as u32 + 1;
       let indent_increment = match context.configuration.list_indent_kind {
         crate::configuration::ListIndentKind::CommonMark => marker_width,
+        // a list beside the marker starts where the marker leaves the line,
+        // so the lines of that list have to line up with it
+        crate::configuration::ListIndentKind::PythonMarkdown
+          if matches!(child, Node::Item(item) if has_list_beside_marker(item, context)) =>
+        {
+          marker_width
+        }
         crate::configuration::ListIndentKind::PythonMarkdown => std::cmp::max(marker_width, 4),
       };
       let marker = ListItemMarker {
@@ -2875,6 +2889,16 @@ fn line_ends_at_marker(item: &Node, context: &Context) -> bool {
     }
 }
 
+/// Whether the item begins with a list that's written beside its marker.
+fn has_list_beside_marker(item: &Item, context: &Context) -> bool {
+  item.marker.is_none()
+    && match item.children.first() {
+      Some(first @ Node::List(_)) => !context.has_leading_blankline(first.span().start),
+      Some(_) => false,
+      None => !item.sub_lists.is_empty(),
+    }
+}
+
 fn gen_item<'a>(item: &Item<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
   let mut items = PrintItems::new(context.arena);
 
@@ -2894,12 +2918,7 @@ fn gen_item<'a>(item: &Item<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
   }
   // a list written beside the item's marker puts its first marker on the same
   // line, which then holds nothing but markers
-  let list_beside = match item.children.first() {
-    Some(first @ Node::List(_)) => !context.has_leading_blankline(first.span().start),
-    Some(_) => false,
-    None => !item.sub_lists.is_empty(),
-  };
-  if list_beside && item.marker.is_none() {
+  if has_list_beside_marker(item, context) {
     let marker = context.list_item_marker();
     if let Some(character) = marker.char {
       context.mark_bullets_beside(character, marker.bullets_beside);

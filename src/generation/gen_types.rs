@@ -486,7 +486,13 @@ impl<'a> Context<'a> {
   /// it, which reading the block back counts as the block's own.
   pub fn content_pad_len(&self, text: &str) -> usize {
     let spaces = text.len() - text.trim_start_matches(' ').len();
-    std::cmp::min(spaces, self.content_pad as usize)
+    std::cmp::min(spaces, self.content_pad())
+  }
+
+  /// How many columns past where CommonMark would put it the content being
+  /// generated is written at.
+  pub fn content_pad(&self) -> usize {
+    self.content_pad as usize
   }
 
   /// Marks that a list item's marker was just written out, so that what comes

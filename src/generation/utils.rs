@@ -452,6 +452,22 @@ pub fn unindent(text: &str) -> Cow<'_, str> {
   Cow::Owned(result)
 }
 
+/// Takes up to `max` spaces off the start of each line.
+pub fn strip_line_indents(text: &str, max: usize) -> Cow<'_, str> {
+  let indent_of = |line: &str| std::cmp::min(line.len() - line.trim_start_matches(' ').len(), max);
+  if max == 0 || !text.split('\n').any(|line| indent_of(line) > 0) {
+    return Cow::Borrowed(text);
+  }
+  let mut result = String::with_capacity(text.len());
+  for (index, line) in text.split('\n').enumerate() {
+    if index > 0 {
+      result.push('\n');
+    }
+    result.push_str(&line[indent_of(line)..]);
+  }
+  Cow::Owned(result)
+}
+
 #[cfg(test)]
 mod test {
   use super::*;
