@@ -2133,13 +2133,22 @@ fn written_last_char(node: Option<&Node>, parent_content: Option<Span>, context:
 }
 
 fn gen_html<'a>(node: &Html<'a>, ctx: &mut Context<'a>) -> PrintItems<'a> {
+  // the indentation the formatter wrote the block's content with isn't the
+  // block's own
+  let pad_len = if node.is_block {
+    ctx.content_pad_len(node.text)
+  } else {
+    0
+  };
+  let text = &node.text[pad_len..];
+  let span = Span::new(node.span.start + pad_len, node.span.end);
   // only a block of html is laid out: an inline tag is one node of the text
   // around it, where the printer is already deciding where the lines go.
   // A block written with indentation of its own is left alone, because that
   // indentation says where the author put the block within what holds it and
   // laying the block out again would take it somewhere else.
-  let is_indented = node.text.starts_with(SPACES);
-  let is_ignored = ctx.has_ignore_comment(node.text);
+  let is_indented = text.starts_with(SPACES);
+  let is_ignored = ctx.has_ignore_comment(text);
   if node.is_block && !is_indented && !is_ignored && !ctx.configuration.html_skip_format {
     let line_width = std::cmp::max(10, ctx.configuration.line_width as i32 - ctx.indent_level as i32) as u32;
     let options = crate::html::HtmlFormatOptions {
@@ -2152,22 +2161,22 @@ fn gen_html<'a>(node: &Html<'a>, ctx: &mut Context<'a>) -> PrintItems<'a> {
     // an html block is very often a fragment, because a blank line closes the
     // block and leaves its closing tag to a block of its own -- whatever the
     // formatter can't take apart and put back together is left as it was
-    if let Ok(text) = crate::html::format_html(node.text, &options, ctx.arena.bump()) {
+    if let Ok(formatted) = crate::html::format_html(text, &options, ctx.arena.bump()) {
       // the block has to still be the one block it was written as: a first
       // line that starts another kind of block, or text moved past what closes
       // this one, would leave the rest of it to be read as markdown
-      if is_whole_html_block(node.text, &text) {
+      if is_whole_html_block(text, &formatted) {
         let mut items = PrintItems::new(ctx.arena);
         items.push_sc(sc!("")); // force first line indentation
         items.extend(ir_helpers::gen_from_string(
           ctx.arena,
-          ctx.arena.bump().alloc_str(&text),
+          ctx.arena.bump().alloc_str(&formatted),
         ));
         return items;
       }
     }
   }
-  gen_range(node.span, ctx)
+  gen_range(span, ctx)
 }
 
 fn gen_display_math<'a>(node: &DisplayMath<'a>, ctx: &mut Context<'a>) -> PrintItems<'a> {
@@ -2839,7 +2848,9 @@ fn gen_list<'a>(list: &List<'a>, is_alternate: bool, context: &mut Context<'a>) 
       // does follow is the item's to say, not something to measure: content of
       // no width is content all the same
       items.push_signal(Signal::SpaceIfNotTrailing);
-      let child_items = context.mark_in_list_item(marker, |context| generate(child, context));
+      let child_items = context.mark_in_list_item(marker, |context| {
+        context.with_content_pad(indent_increment - marker_width, |context| generate(child, context))
+      });
       items.extend(with_indent_times(child_items, indent_increment));
       context.indent_level -= indent_increment;
     }
@@ -2972,10 +2983,9 @@ fn gen_definition<'a>(definition: &DefinitionListDefinition<'a>, context: &mut C
   context.indent_level += indent_increment;
   items.push_sc(sc!(":"));
   items.push_signal(Signal::SpaceIfNotTrailing);
-  items.extend(with_indent_times(
-    gen_nodes(definition.children, context),
-    indent_increment,
-  ));
+  // the content of a definition is read from two columns past its marker
+  let content = context.with_content_pad(indent_increment - 2, |context| gen_nodes(definition.children, context));
+  items.extend(with_indent_times(content, indent_increment));
   context.indent_level -= indent_increment;
 
   items

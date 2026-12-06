@@ -241,6 +241,10 @@ pub struct Context<'a> {
   decoration_delimiters: std::cell::RefCell<HashMap<usize, &'static str>>,
   /// The marker of the list item being generated.
   list_marker: ListItemMarker,
+  /// How many columns past where CommonMark would put it the content of the
+  /// list item or definition being generated is written at. A line written
+  /// that far over is read back with those columns as its own indentation.
+  content_pad: u32,
   /// The bullet markers the line the next list marker is written on already
   /// holds, where it holds nothing else: their character and how many.
   bullets_beside: Option<(char, u32)>,
@@ -313,6 +317,7 @@ impl<'a> Context<'a> {
         lines_up: true,
         bullets_beside: 0,
       },
+      content_pad: 0,
       bullets_beside: None,
       next_position: NodePosition::default(),
       format_code_block_text: Box::new(format_code_block_text),
@@ -393,6 +398,8 @@ impl<'a> Context<'a> {
   ) -> T {
     let original_is_in_list_count = self.is_in_list_count;
     self.is_in_list_count = 0;
+    // a block quote's marker may be indented, which takes up the padding
+    let original_content_pad = std::mem::replace(&mut self.content_pad, 0);
     self.block_quote_base_indents.push(self.indent_level);
     self.block_quote_content_starts.push(content_start);
     let base_indents = self.arena.bump().alloc_slice_copy(&self.block_quote_base_indents);
@@ -400,6 +407,7 @@ impl<'a> Context<'a> {
     self.block_quote_content_starts.pop();
     self.block_quote_base_indents.pop();
     self.is_in_list_count = original_is_in_list_count;
+    self.content_pad = original_content_pad;
     items
   }
 
@@ -462,6 +470,23 @@ impl<'a> Context<'a> {
     let result = func(self);
     self.list_marker = previous;
     result
+  }
+
+  /// Generates the content of a list item or definition that's written `pad`
+  /// columns past where CommonMark would put it.
+  pub fn with_content_pad<T>(&mut self, pad: u32, func: impl FnOnce(&mut Context<'a>) -> T) -> T {
+    let previous = std::mem::replace(&mut self.content_pad, pad);
+    let result = func(self);
+    self.content_pad = previous;
+    result
+  }
+
+  /// How many leading spaces of a block's first line are only there because
+  /// the content holding it is written further over than CommonMark would put
+  /// it, which reading the block back counts as the block's own.
+  pub fn content_pad_len(&self, text: &str) -> usize {
+    let spaces = text.len() - text.trim_start_matches(' ').len();
+    std::cmp::min(spaces, self.content_pad as usize)
   }
 
   /// Marks that a list item's marker was just written out, so that what comes
