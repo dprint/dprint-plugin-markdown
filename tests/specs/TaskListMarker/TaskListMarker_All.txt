@@ -85,3 +85,33 @@
 - [ ] Some text goes here. Testing testing testing testing testing testing testing.
       Here is some text on the next line
   1. Tesitng this out
+
+!! should not indent a block that follows the text beside the marker !!
+- [ ] a
+  ***
+- [ ] b
+  <div>
+  c
+  </div>
+- [ ] d
+  <!-- dprint-ignore -->
+  e
+- [ ] f
+      g
+  ***
+  h
+
+[expect]
+- [ ] a
+  ***
+- [ ] b
+  <div>
+    c
+  </div>
+- [ ] d
+  <!-- dprint-ignore -->
+  e
+- [ ] f
+      g
+  ***
+  h

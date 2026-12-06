@@ -2994,15 +2994,9 @@ fn gen_task_list_marker_children<'a>(
   let indent_child_index_end = children
     .iter()
     .position(|c| {
-      matches!(
-        c,
-        Node::List(_)
-          | Node::DefinitionList(_)
-          | Node::CodeBlock(_)
-          | Node::BlockQuote(_)
-          | Node::Heading(_)
-          | Node::Table(_)
-      ) || context.has_leading_blankline(c.span().start)
+      // only the text beside the marker is indented, as a block below it
+      // indented that far would be read as more of the text
+      !(matches!(c, Node::Paragraph(_)) || is_inline_node(c)) || context.has_leading_blankline(c.span().start)
     })
     .unwrap_or(children.len());
   items.extend(with_indent_times(
@@ -3013,10 +3007,16 @@ fn gen_task_list_marker_children<'a>(
 
   // insert the remaining children without indent
   if indent_child_index_end > 0 && indent_child_index_end != children.len() {
+    let first_remaining = &children[indent_child_index_end];
     items.extend(get_blank_lines(
       context.arena,
-      get_blank_lines_above(&children[indent_child_index_end], 0, context),
+      get_blank_lines_above(first_remaining, 0, context),
     ));
+    // the text written above is a paragraph that dashes directly below would
+    // underline into a heading
+    if !context.has_leading_blankline(first_remaining.span().start) {
+      context.mark_after_paragraph();
+    }
   }
   items.extend(gen_nodes(&children[indent_child_index_end..], context));
   items
