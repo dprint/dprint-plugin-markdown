@@ -1,0 +1,15 @@
+~~ lineWidth: 40, textWrap: always ~~
+!! should wrap markdown in a code block at the width left by its indentation !!
+- item
+
+  ```md
+  aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj
+  ```
+
+[expect]
+- item
+
+  ```md
+  aaaa bbbb cccc dddd eeee ffff gggg
+  hhhh iiii jjjj
+  ```
