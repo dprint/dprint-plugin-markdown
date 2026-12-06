@@ -44,3 +44,57 @@
     code
     more
     ```
+
+!! should not move an html block in a list item further over !!
+- a
+
+    <div>
+    b
+    </div>
+
+- c
+
+    <!-- dprint-ignore -->
+    d   e
+
+- f
+  <!-- g -->
+
+1. h
+
+    <p>i</p>
+
+[expect]
+- a
+
+    <div>
+      b
+    </div>
+
+- c
+
+    <!-- dprint-ignore -->
+    d   e
+
+- f
+    <!-- g -->
+
+1. h
+
+    <p>i</p>
+
+!! should not move an html block in a definition further over !!
+Term
+: a
+
+    <div>
+    b
+    </div>
+
+[expect]
+Term
+: a
+
+    <div>
+      b
+    </div>
