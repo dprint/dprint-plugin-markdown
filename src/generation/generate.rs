@@ -17,7 +17,7 @@ pub fn generate<'a>(node: &Node<'a>, context: &mut Context<'a>) -> PrintItems<'a
   let position = context.take_position();
   match node {
     Node::SourceFile(node) => gen_source_file(node, context),
-    Node::Heading(node) => gen_heading(node, context),
+    Node::Heading(node) => gen_heading(node, position, context),
     Node::Paragraph(node) => gen_paragraph(node, position, context),
     Node::BlockQuote(node) => gen_block_quote(node, context),
     Node::CodeBlock(node) => gen_code_block(node, position, context),
@@ -707,18 +707,20 @@ fn starts_html_block(node: Option<&Node>) -> bool {
   matches!(node, Some(Node::Html(html)) if !html.is_block && starts_block_in_paragraph(html.text))
 }
 
-fn gen_heading<'a>(heading: &Heading<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
+fn gen_heading<'a>(heading: &Heading<'a>, position: NodePosition, context: &mut Context<'a>) -> PrintItems<'a> {
   // setext headings only apply to level 1 and level 2, and only where the text
   // they underline reads as the paragraph a heading is made of -- an html
   // comment at the start of a line is a block of its own, which nothing can
   // underline. The heading's text begins a block rather than interrupting one,
-  // so it's what a block start reads that decides this
+  // so it's what a block start reads that decides this. Nor can a paragraph be
+  // directly above, as it would be underlined along with the heading's text
   if heading.level < 3
     && context.configuration.heading_kind == HeadingKind::Setext
+    && !position.after_paragraph
     && !heading
       .children
       .first()
-      .is_some_and(|child| child.starts_block_at_block_start(context.file_text))
+      .is_some_and(|child| child.starts_block_at_block_start(context.file_text) && !is_equals_underline(child))
   {
     let children = context.with_maybe_no_new_lines(|context| gen_nodes(heading.children, context));
     let (children, cloned_children) = clone_items(children);
@@ -767,6 +769,13 @@ fn gen_heading<'a>(heading: &Heading<'a>, context: &mut Context<'a>) -> PrintIte
     let is_closing = before.is_empty() || before.ends_with([' ', '\t']);
     is_closing.then_some(text.span.start)
   }
+}
+
+/// Whether the node is a line of equals signs, which is only read as an
+/// underline below text. There is none above a block start, so there it's the
+/// text it is.
+fn is_equals_underline(node: &Node) -> bool {
+  matches!(node, Node::Text(text) if text.text.trim().chars().all(|c| c == '='))
 }
 
 fn gen_atx_heading<'a>(level: u8, children: PrintItems<'a>) -> PrintItems<'a> {

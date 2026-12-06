@@ -47,3 +47,29 @@ not: a definition
 [expect]
 <span>x</span> title
 ====================
+
+!! should keep a heading whose text begins with a line of equals signs as setext !!
+========
+ Flake8
+========
+
+text
+
+[expect]
+========
+Flake8
+========
+
+text
+
+!! should write a heading directly below a paragraph in a list as atx !!
+- a
+  # b
+- c
+  # ===
+
+[expect]
+- a
+  # b
+- c
+  # ===
