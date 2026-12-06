@@ -806,12 +806,18 @@ impl<'a> Context<'a> {
     let line_width = std::cmp::max(10, self.configuration.line_width as i32 - self.indent_level as i32) as u32;
 
     if is_markdown_tag(tag) {
-      format_text(
-        text,
-        self.configuration,
-        self.arena_pool,
-        |tag, file_text, line_width| (self.format_code_block_text)(tag, file_text, line_width),
-      )
+      // the code block's indentation takes up some of the line
+      let configuration = if line_width == self.configuration.line_width {
+        Cow::Borrowed(self.configuration)
+      } else {
+        Cow::Owned(Configuration {
+          line_width,
+          ..self.configuration.clone()
+        })
+      };
+      format_text(text, &configuration, self.arena_pool, |tag, file_text, line_width| {
+        (self.format_code_block_text)(tag, file_text, line_width)
+      })
     } else {
       (self.format_code_block_text)(tag, text, line_width)
     }
