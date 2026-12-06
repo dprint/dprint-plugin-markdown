@@ -153,9 +153,6 @@ pub fn resolve_config(
   }
 }
 
-/// Reads a property, falling back to the deprecated name the property used to
-/// go by. Both names are taken from the map so that a deprecated one isn't
-/// reported as unknown.
 /// A key written under a name the plugin has since renamed, which is what
 /// `dprint config update` moves over.
 #[derive(Debug, Clone, PartialEq)]
@@ -189,6 +186,9 @@ const RENAMED_KEYS: &[(&str, &str)] = &[
   ("listIndentKind", "list.indentKind"),
 ];
 
+/// Reads a property, falling back to the deprecated name the property used to
+/// go by. Both names are taken from the map so that a deprecated one isn't
+/// reported as unknown.
 fn get_renamed_value<T>(
   config: &mut ConfigKeyMap,
   key: &str,
