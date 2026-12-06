@@ -2319,10 +2319,7 @@ fn gen_inline_link<'a>(link: &InlineLink<'a>, context: &mut Context<'a>) -> Prin
     items.extend(gen_nodes(link.children, context));
     items.push_sc(sc!("]"));
     items.push_sc(sc!("("));
-    items.extend(gen_link_destination_text(
-      format_raw_link_destination(link.url.trim_matches(WHITESPACE)),
-      context,
-    ));
+    items.extend(gen_inline_destination(link.url, link.title.is_some(), context));
     if let Some(title) = link.title {
       items.extend(gen_title(title, context));
     }
@@ -2330,6 +2327,19 @@ fn gen_inline_link<'a>(link: &InlineLink<'a>, context: &mut Context<'a>) -> Prin
 
     ir_helpers::new_line_group(items)
   })
+}
+
+/// Writes out the destination of an inline link or image.
+fn gen_inline_destination<'a>(url: &'a str, has_title: bool, context: &Context<'a>) -> PrintItems<'a> {
+  let url = format_raw_link_destination(url.trim_matches(WHITESPACE));
+  if url.is_empty() && has_title {
+    // without these, the title would be read as the destination
+    let mut items = PrintItems::new(context.arena);
+    items.push_sc(sc!("<>"));
+    items
+  } else {
+    gen_link_destination_text(url, context)
+  }
 }
 
 /// Writes out a rendered link destination, handling the characters the printer
@@ -2709,10 +2719,7 @@ fn gen_inline_image<'a>(image: &InlineImage<'a>, context: &mut Context<'a>) -> P
     items.extend(gen_image_alt_text(image.text, context));
     items.push_sc(sc!("("));
     // like a link reference definition, this is the raw text from the file
-    items.extend(gen_link_destination_text(
-      format_raw_link_destination(image.url.trim_matches(WHITESPACE)),
-      context,
-    ));
+    items.extend(gen_inline_destination(image.url, image.title.is_some(), context));
     if let Some(title) = image.title {
       items.extend(gen_title(title, context));
     }

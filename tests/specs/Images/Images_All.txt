@@ -242,3 +242,9 @@ reference]
 
 [expect]
 `a`![b](y.png)`c`
+
+!! should keep the angle brackets of an empty destination with a title !!
+![a](<> "t")
+
+[expect]
+![a](<> "t")
