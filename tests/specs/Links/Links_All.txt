@@ -281,6 +281,12 @@ title"
 [expect]
 [a]() [b]()
 
+!! should keep the angle brackets of an empty destination with a title !!
+[a](<> "t")
+
+[expect]
+[a](<> "t")
+
 !! should keep the case of a reference label !!
 [Foo][BAR]
 
