@@ -480,6 +480,10 @@ fn gen_nodes_within_breaks<'a>(nodes: &[Node<'a>], context: &mut Context<'a>) ->
                 items.push_space();
               } else if matches!(node, Node::Html(_)) {
                 items.push_signal(Signal::NewLine);
+              } else if matches!(node, Node::LinkReference(_)) {
+                // a definition only follows on the next line after an html
+                // block, and written beside it, it would be more of the html
+                items.push_signal(Signal::NewLine);
               } else if context.drops_break_before(node.span().start) {
                 items.extend(get_unspaced_script_newline_wrapping(
                   context,

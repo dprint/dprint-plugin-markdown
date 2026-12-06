@@ -23,3 +23,15 @@ title")
 
 [expect]
 [testing](https://dprint.dev "some title")
+
+!! should keep a definition on its own line after an html comment !!
+<!-- c -->
+[a]: /u
+
+[a]
+
+[expect]
+<!-- c -->
+[a]: /u
+
+[a]
