@@ -161,8 +161,10 @@ fn parse_metadata_block<'a>(source: &'a str, lines: &[ContentLine<'a>]) -> (Opti
 /// Finds the labels the document defines, which decide whether a `[label]` is
 /// a link or a footnote reference rather than plain text.
 fn collect_labels<'a>(source: &'a str, lines: &[ContentLine<'a>], bump: &'a Bump) -> (Labels<'a>, Labels<'a>) {
-  // definitions always contain a `]:`, so most documents can skip the pass
-  if !source.contains("]:") {
+  // definitions always contain a `]:`, so most documents can skip the pass.
+  // memmem rather than `str::contains`, which only has a SIMD path for short
+  // needles on x86_64, so is slow in wasm
+  if memchr::memmem::find(source.as_bytes(), b"]:").is_none() {
     return (Labels::default(), Labels::default());
   }
 
