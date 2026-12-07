@@ -3659,7 +3659,9 @@ fn breaks_lines_at_spaces(context: &Context) -> bool {
 /// The words of the text with a single space between each, which is how they
 /// read with every space between them written as a space.
 fn join_words<'a>(text: &'a str, bump: &'a bumpalo::Bump) -> &'a str {
-  if !text.starts_with(' ') && !text.ends_with(' ') && !text.contains("  ") {
+  // memmem rather than `str::contains`, which only has a SIMD path for short
+  // needles on x86_64, so is slow in wasm
+  if !text.starts_with(' ') && !text.ends_with(' ') && memchr::memmem::find(text.as_bytes(), b"  ").is_none() {
     return text;
   }
   let mut joined = bumpalo::collections::String::with_capacity_in(text.len(), bump);
@@ -3900,18 +3902,17 @@ fn trailing_bare_url_domain(text: &str) -> Option<&str> {
     .rsplit_once(|c: char| c.is_whitespace() || c == '<')
     .map_or(text, |(_, word)| word);
   // the start of each url along with the start of its domain
-  let scheme = word.match_indices("://").find_map(|(index, separator)| {
+  let scheme = memchr::memmem::find_iter(word.as_bytes(), b"://").find_map(|index| {
     let before = &word[..index];
     let scheme = &before[before.trim_end_matches(|c: char| c.is_ascii_alphabetic()).len()..];
     ["http", "https", "ftp"]
       .iter()
       .any(|name| scheme.eq_ignore_ascii_case(name))
-      .then_some((index - scheme.len(), index + separator.len()))
+      .then_some((index - scheme.len(), index + "://".len()))
   });
-  let www = word
-    .match_indices("www.")
-    .find(|(index, _)| *index == 0 || word[..*index].ends_with(['*', '_', '~', '(']))
-    .map(|(index, _)| (index, index));
+  let www = memchr::memmem::find_iter(word.as_bytes(), b"www.")
+    .find(|index| *index == 0 || word[..*index].ends_with(['*', '_', '~', '(']))
+    .map(|index| (index, index));
   let (_, domain) = scheme.into_iter().chain(www).min()?;
   Some(&word[domain..])
 }

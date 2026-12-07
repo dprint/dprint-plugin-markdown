@@ -600,7 +600,10 @@ impl<'a, 'c> BlockParser<'a, 'c> {
       block_end += 1;
     }
     let content = &lines[index..block_end];
-    if !content.iter().any(|line| line.text.contains("]:")) {
+    if !content
+      .iter()
+      .any(|line| memchr::memmem::find(line.text.as_bytes(), b"]:").is_some())
+    {
       return index;
     }
 
