@@ -1,0 +1,44 @@
+~~ thematicBreak.kind: asterisks, list.unorderedMarker: asterisks ~~
+!! should write thematic breaks with asterisks !!
+test
+
+---
+
+asdf
+
+___
+
+[expect]
+test
+
+***
+
+asdf
+
+***
+
+!! should keep asterisks for a rule below a paragraph in a list item !!
+- test
+  ___
+
+[expect]
+* test
+  ***
+
+!! should use dashes for a rule beside an asterisk list marker !!
+- ___
+
+[expect]
+* ---
+
+!! should keep asterisks for a rule beside a dash list marker !!
+* a
+* b
+
+- ___
+
+[expect]
+* a
+* b
+
+- ***

@@ -70,6 +70,12 @@ pub fn resolve_config(
       &mut diagnostics,
     ),
     heading_blank_lines_above: get_heading_blank_lines_above(&mut config, &mut diagnostics),
+    thematic_break_kind: get_value(
+      &mut config,
+      "thematicBreak.kind",
+      ThematicBreakKind::Dashes,
+      &mut diagnostics,
+    ),
     list_unordered_marker: get_renamed_value(
       &mut config,
       "list.unorderedMarker",

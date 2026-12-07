@@ -39,6 +39,9 @@ pub struct Configuration {
   /// other block.
   #[serde(rename = "heading.blankLinesAbove")]
   pub heading_blank_lines_above: Option<u32>,
+  /// The character to write thematic breaks with.
+  #[serde(rename = "thematicBreak.kind")]
+  pub thematic_break_kind: ThematicBreakKind,
   /// The character to write the marker of an unordered list's items with.
   #[serde(rename = "list.unorderedMarker")]
   pub list_unordered_marker: ListUnorderedMarker,
@@ -195,6 +198,31 @@ pub enum HeadingKind {
 }
 
 generate_str_to_from![HeadingKind, [Setext, "setext"], [Atx, "atx"]];
+
+/// The character to write a [thematic break](https://spec.commonmark.org/0.31.2/#thematic-breaks)
+/// with.
+///
+/// Where the chosen character would change what the break is read as, the
+/// other one of dashes and asterisks is written instead: dashes beneath a
+/// paragraph underline it into a heading, and a break of the same character
+/// as the list marker beside it reads as one longer break.
+#[derive(Clone, PartialEq, Copy, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ThematicBreakKind {
+  /// Writes `---` (default).
+  Dashes,
+  /// Writes `***`.
+  Asterisks,
+  /// Writes `___`.
+  Underscores,
+}
+
+generate_str_to_from![
+  ThematicBreakKind,
+  [Dashes, "dashes"],
+  [Asterisks, "asterisks"],
+  [Underscores, "underscores"]
+];
 
 /// The style of [hard line break](https://spec.commonmark.org/0.31.2/#hard-line-breaks)
 /// to use.

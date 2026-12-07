@@ -74,6 +74,13 @@
       ]
     },
     {
+      "title": "Thematic breaks",
+      "description": "The character thematic breaks are written with.",
+      "properties": [
+        "thematicBreak.kind"
+      ]
+    },
+    {
       "title": "Lists",
       "description": "The markers and indentation of list items.",
       "properties": [
@@ -241,6 +248,21 @@
       }, {
         "const": "doubleSpace",
         "description": "Uses two trailing spaces for hard line breaks. Note that some tools strip trailing whitespace, which would silently remove these hard line breaks."
+      }]
+    },
+    "thematicBreak.kind": {
+      "description": "The character to write thematic breaks with. Where that character would change what the break is read as, the other one of dashes and asterisks is written instead: dashes beneath a paragraph would underline it into a heading, and a break of the same character as the list marker beside it would read as one longer break.",
+      "type": "string",
+      "default": "dashes",
+      "oneOf": [{
+        "const": "dashes",
+        "description": "Writes `---`."
+      }, {
+        "const": "asterisks",
+        "description": "Writes `***`."
+      }, {
+        "const": "underscores",
+        "description": "Writes `___`."
       }]
     },
     "list.unorderedMarker": {
@@ -541,6 +563,18 @@
       "description": "The number of blank lines to write above a heading. That many are written even where `maxBlankLines` is lower, though a heading drawn up against the block above it within a list is left there, which keeps the list tight. When not specified, the blank lines that were written above a heading are kept, up to `maxBlankLines`.",
       "minimum": 1,
       "type": "integer"
+    },
+    "thematicBreak.kind": {
+      "$ref": "#/definitions/thematicBreak.kind",
+      "x-example": {
+        "input": [
+          "Above",
+          "",
+          "* * *",
+          "",
+          "Below"
+        ]
+      }
     },
     "list.unorderedMarker": {
       "$ref": "#/definitions/list.unorderedMarker",
