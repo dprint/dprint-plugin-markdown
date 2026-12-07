@@ -1,0 +1,42 @@
+-- file.markdown --
+~~ pythonMarkdown.blocks: true, textWrap: always, lineWidth: 20 ~~
+== should wrap the content of a block at the width its indentation leaves ==
+!!! note
+    one two three four five six seven
+
+[expect]
+!!! note
+    one two three
+    four five six
+    seven
+
+== should not wrap text to start a line with what would be a header ==
+aaaaaaaaaaaaaa bb !!! note this
+
+aaaaaaaaaaaaaa bb ??? note this
+
+aaaaaaaaaaaaaa bb  === "this"
+
+[expect]
+aaaaaaaaaaaaaa
+bb !!! note this
+
+aaaaaaaaaaaaaa
+bb ??? note this
+
+aaaaaaaaaaaaaa
+bb === "this"
+
+== should not draw text up beside a lone marker ==
+!!!
+note
+
+???
+note
+
+[expect]
+!!!
+note
+
+???
+note

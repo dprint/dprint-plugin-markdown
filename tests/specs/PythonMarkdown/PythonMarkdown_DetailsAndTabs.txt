@@ -1,0 +1,102 @@
+~~ pythonMarkdown.blocks: true ~~
+!! should format the content of collapsible blocks and content tabs !!
+??? note
+    *a*
+
+???+ warning "Title"
+    *b*
+
+=== "foo"
+
+    |a|b|
+    |-|-|
+    |a|asdfasdf|
+
+=== "bar"
+
+    - a
+    - b
+
+[expect]
+??? note
+    _a_
+
+???+ warning "Title"
+    _b_
+
+=== "foo"
+
+    | a | b        |
+    | - | -------- |
+    | a | asdfasdf |
+
+=== "bar"
+
+    - a
+    - b
+
+!! should not read text that only looks like a header !!
+???
+
+=== Tab
+
+=== "Tab
+
+??? note"title"
+
+[expect]
+???
+
+=== Tab
+
+=== "Tab
+
+??? note"title"
+
+!! should read headers written in each way Python-Markdown allows !!
+??? "Title only"
+    d
+
+===! "First"
+    e
+
+===+ "Selected"
+    f
+
+[expect]
+??? "Title only"
+    d
+
+===! "First"
+    e
+
+===+ "Selected"
+    f
+
+!! should not read indented headers !!
+ ??? note
+    content
+
+ === "Tab"
+    content
+
+[expect]
+&#63;?? note
+content
+
+&#61;== "Tab"
+content
+
+!! should keep whitespace after a marker that keeps a line from being a header !!
+???  note
+    content
+
+???+	note
+    content
+
+[expect]
+???  note
+content
+
+???+	note
+content

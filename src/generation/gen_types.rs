@@ -134,11 +134,16 @@ impl LineStarts {
 
 /// Where a backslash goes so that a bit of a paragraph's text isn't read as the
 /// start of a block of its own.
+#[derive(Clone, Copy)]
 pub struct BlockStartEscape {
   /// Where the text that would be read that way starts.
   pub text_start: usize,
   /// Where within that text the backslash goes.
   pub position: usize,
+  /// Whether the character at `position` is written as a character reference
+  /// (ex. `&#63;`) rather than escaped with a backslash, which is for a
+  /// character Python-Markdown doesn't take a backslash before.
+  pub as_character_reference: bool,
 }
 
 /// Where a node sits among the ones around it, which decides how some of them
@@ -707,12 +712,12 @@ impl<'a> Context<'a> {
 
   /// Where a backslash goes in the text starting here, when it is written
   /// where a block would start and has to be escaped.
-  pub fn block_start_escape_at(&self, start: usize) -> Option<usize> {
+  pub fn block_start_escape_at(&self, start: usize) -> Option<BlockStartEscape> {
     self
       .escaped_block_starts
       .iter()
       .find(|escape| escape.text_start == start)
-      .map(|escape| escape.position)
+      .copied()
   }
 
   pub fn enclosing_decoration(&self) -> Option<Span> {

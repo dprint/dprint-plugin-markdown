@@ -167,6 +167,16 @@ pub struct FootnoteDefinition<'a> {
   pub children: &'a [Node<'a>],
 }
 
+/// A block of one of Python-Markdown's extensions, which holds the content
+/// indented beneath its header line: an admonition (ex. `!!! note`), a
+/// collapsible block (ex. `??? note`) or a content tab (ex. `=== "Tab"`).
+pub struct PythonMarkdownBlock<'a> {
+  pub span: Span,
+  /// The header line, without its leading and trailing whitespace.
+  pub header: &'a str,
+  pub children: &'a [Node<'a>],
+}
+
 pub struct InlineLink<'a> {
   pub span: Span,
   pub children: &'a [Node<'a>],
@@ -419,6 +429,7 @@ generate_node![
   InlineMath<'a>,
   FootnoteReference<'a>,
   FootnoteDefinition<'a>,
+  PythonMarkdownBlock<'a>,
   InlineLink<'a>,
   ReferenceLink<'a>,
   ShortcutLink<'a>,
@@ -453,6 +464,7 @@ impl<'a> Node<'a> {
       Node::BlockQuote(node) => node.children,
       Node::TextDecoration(node) => node.children,
       Node::FootnoteDefinition(node) => node.children,
+      Node::PythonMarkdownBlock(node) => node.children,
       Node::InlineLink(node) => node.children,
       Node::ReferenceLink(node) => node.children,
       Node::ShortcutLink(node) => node.children,

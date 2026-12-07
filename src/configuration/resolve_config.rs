@@ -132,6 +132,7 @@ pub fn resolve_config(
     ),
     table_min_column_width: get_table_min_column_width(&mut config, &mut diagnostics),
     front_matter_skip_format: get_value(&mut config, "frontMatter.skipFormat", false, &mut diagnostics),
+    python_markdown_blocks: get_value(&mut config, "pythonMarkdown.blocks", false, &mut diagnostics),
     ignore_directive: get_value(
       &mut config,
       "ignoreDirective",

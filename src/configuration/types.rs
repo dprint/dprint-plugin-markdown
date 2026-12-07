@@ -111,6 +111,11 @@ pub struct Configuration {
   /// written rather than formatting it with the plugin that handles yaml.
   #[serde(rename = "frontMatter.skipFormat")]
   pub front_matter_skip_format: bool,
+  /// Whether to read the blocks of Python-Markdown's extensions that hold
+  /// content indented beneath a header line: admonitions (ex. `!!! note`),
+  /// collapsible blocks (ex. `??? note`) and content tabs (ex. `=== "Tab"`).
+  #[serde(rename = "pythonMarkdown.blocks")]
+  pub python_markdown_blocks: bool,
   pub ignore_directive: String,
   pub ignore_file_directive: String,
   pub ignore_start_directive: String,

@@ -174,7 +174,7 @@ fn no_text_is_dropped() {
     let source = generate(case);
     // a document the parser won't follow holds no ast to check
     let bump = Bump::new();
-    let Ok(file) = super::parse(&source, &bump) else {
+    let Ok(file) = super::parse(&source, &bump, Default::default()) else {
       continue;
     };
     if let Err(message) = validate_text_coverage(&file, &source) {

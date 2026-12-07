@@ -170,7 +170,8 @@ fn parse_source_file<'a>(
     return Ok(ParseFileResult::IgnoreFile);
   }
 
-  let file = crate::parser::parse(file_text, bump).map_err(|err| FormatError::Parse(err.to_string()))?;
+  let file =
+    crate::parser::parse(file_text, bump, parse_options(config)).map_err(|err| FormatError::Parse(err.to_string()))?;
   Ok(ParseFileResult::SourceFile((file, file_text)))
 }
 
@@ -182,6 +183,13 @@ struct CodeBlockErrorOnLine {
   /// The line the code block starts on, counting from one.
   line: u32,
   error: FormatError,
+}
+
+/// The syntax to read the file with beyond what's always read.
+pub(crate) fn parse_options(config: &Configuration) -> crate::parser::ParseOptions {
+  crate::parser::ParseOptions {
+    python_markdown_blocks: config.python_markdown_blocks,
+  }
 }
 
 fn config_to_print_options(file_text: &str, config: &Configuration) -> PrintOptions {

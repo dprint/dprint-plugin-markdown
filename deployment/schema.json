@@ -133,6 +133,13 @@
       ]
     },
     {
+      "title": "Python-Markdown",
+      "description": "The syntax of Python-Markdown's extensions, which tools like mkdocs use.",
+      "properties": [
+        "pythonMarkdown.blocks"
+      ]
+    },
+    {
       "title": "Ignore comments",
       "description": "The comments that make the formatter leave Markdown as is.",
       "properties": [
@@ -484,6 +491,18 @@
         "description": "Formats the front matter with the plugin that handles yaml."
       }]
     },
+    "pythonMarkdown.blocks": {
+      "description": "Whether to read the blocks of Python-Markdown's extensions that hold content indented beneath a header line: admonitions (ex. `!!! note`), collapsible blocks from pymdownx's details (ex. `??? note`) and content tabs from pymdownx's tabbed (ex. `=== \"Tab\"`). The content of such a block is formatted, and kept indented by four spaces beneath its header.",
+      "type": "boolean",
+      "default": false,
+      "oneOf": [{
+        "const": true,
+        "description": "Formats the content of the blocks, keeping it indented beneath its header."
+      }, {
+        "const": false,
+        "description": "Reads the blocks as CommonMark does, which makes the header a paragraph. Content written right beneath the header is more of that paragraph, and content after a blank line is an indented code block."
+      }]
+    },
     "deno": {
       "description": "Top level configuration that sets the configuration to what is used in Deno.",
       "type": "boolean",
@@ -753,6 +772,16 @@
     },
     "frontMatter.skipFormat": {
       "$ref": "#/definitions/frontMatter.skipFormat"
+    },
+    "pythonMarkdown.blocks": {
+      "$ref": "#/definitions/pythonMarkdown.blocks",
+      "x-example": {
+        "input": [
+          "!!! note \"Backup\"",
+          "    The archive keeps",
+          "    three copies."
+        ]
+      }
     },
     "deno": {
       "$ref": "#/definitions/deno"

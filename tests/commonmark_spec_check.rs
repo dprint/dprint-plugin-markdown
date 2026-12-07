@@ -270,7 +270,7 @@ fn show(text: &str) -> String {
 
 fn render_document(source: &str, entities: &HashMap<String, String>) -> String {
   let bump = Bump::new();
-  let file = match parser::parse(source, &bump) {
+  let file = match parser::parse(source, &bump, Default::default()) {
     Ok(file) => file,
     Err(err) => return format!("<!--parse error: {err}-->\n"),
   };
@@ -627,7 +627,7 @@ impl<'a> Renderer<'a> {
       }
     }
     let bump = Bump::new();
-    let Ok(file) = parser::parse(&text, &bump) else {
+    let Ok(file) = parser::parse(&text, &bump, Default::default()) else {
       return String::new();
     };
     let mut out = String::new();

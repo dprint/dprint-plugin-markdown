@@ -30,6 +30,7 @@ pub fn generate<'a>(node: &Node<'a>, context: &mut Context<'a>) -> PrintItems<'a
     Node::InlineMath(node) => gen_inline_math(node, context),
     Node::FootnoteReference(node) => gen_footnote_reference(node, context),
     Node::FootnoteDefinition(node) => gen_footnote_definition(node, context),
+    Node::PythonMarkdownBlock(node) => gen_python_markdown_block(node, context),
     Node::InlineLink(node) => gen_inline_link(node, context),
     Node::ReferenceLink(node) => gen_reference_link(node, context),
     Node::ShortcutLink(node) => gen_shortcut_link(node, context),
@@ -403,6 +404,7 @@ fn gen_nodes_within_breaks<'a>(nodes: &[Node<'a>], context: &mut Context<'a>) ->
           | Node::Paragraph(_)
           | Node::CodeBlock(_)
           | Node::FootnoteDefinition(_)
+          | Node::PythonMarkdownBlock(_)
           | Node::HorizontalRule(_)
           | Node::List(_)
           | Node::DefinitionList(_)
@@ -435,6 +437,7 @@ fn gen_nodes_within_breaks<'a>(nodes: &[Node<'a>], context: &mut Context<'a>) ->
           | Node::Paragraph(_)
           | Node::CodeBlock(_)
           | Node::FootnoteDefinition(_)
+          | Node::PythonMarkdownBlock(_)
           | Node::HorizontalRule(_)
           | Node::List(_)
           | Node::DefinitionList(_)
@@ -484,6 +487,11 @@ fn gen_nodes_within_breaks<'a>(nodes: &[Node<'a>], context: &mut Context<'a>) ->
               } else if matches!(node, Node::LinkReference(_)) {
                 // a definition only follows on the next line after an html
                 // block, and written beside it, it would be more of the html
+                items.push_signal(Signal::NewLine);
+              } else if ends_with_python_markdown_marker(last_node, context) {
+                // the marker of one of Python-Markdown's blocks with the text
+                // of the next line drawn up beside it could be read as the
+                // header of one
                 items.push_signal(Signal::NewLine);
               } else if context.drops_break_before(node.span().start) {
                 items.extend(get_unspaced_script_newline_wrapping(
@@ -808,16 +816,16 @@ fn gen_paragraph<'a>(paragraph: &Paragraph<'a>, position: NodePosition, context:
   // a paragraph begins where a block does, and a hard break puts what follows
   // it at the start of a line too, so neither can be left to read as the start
   // of a block of its own
-  items.extend(
-    context.with_paragraph_escapes(paragraph_escapes(paragraph, position, context.file_text), |context| {
-      gen_task_list_marker_children(paragraph.children, paragraph.marker.as_ref(), context)
-    }),
-  );
+  let escapes = paragraph_escapes(paragraph, position, context);
+  items.extend(context.with_paragraph_escapes(escapes, |context| {
+    gen_task_list_marker_children(paragraph.children, paragraph.marker.as_ref(), context)
+  }));
   return items;
 
   /// What the paragraph has to be written with so that the text it writes at
   /// the start of a line isn't read as the start of a block.
-  fn paragraph_escapes(paragraph: &Paragraph, position: NodePosition, file_text: &str) -> ParagraphEscapes {
+  fn paragraph_escapes(paragraph: &Paragraph, position: NodePosition, context: &Context) -> ParagraphEscapes {
+    let file_text = context.file_text;
     let mut block_starts = Vec::new();
     let mut line_starts = LineStarts::default();
     // the first line of a paragraph has nothing above it to be read together
@@ -838,7 +846,10 @@ fn gen_paragraph<'a>(paragraph: &Paragraph<'a>, position: NodePosition, context:
             block_starts.push(BlockStartEscape {
               text_start: text.span.start,
               position,
+              as_character_reference: false,
             });
+          } else if context.configuration.python_markdown_blocks {
+            block_starts.extend(python_markdown_header_escape(text, file_text));
           }
         }
       }
@@ -852,6 +863,25 @@ fn gen_paragraph<'a>(paragraph: &Paragraph<'a>, position: NodePosition, context:
       line_starts,
       end: paragraph.span.end,
     }
+  }
+
+  /// How to escape text written at the start of a line that would be read as
+  /// the header of one of Python-Markdown's blocks, which it only isn't where
+  /// it was written because it was indented (ex. ` !!! note`).
+  fn python_markdown_header_escape(text: &Text, file_text: &str) -> Option<BlockStartEscape> {
+    let rest = &file_text[text.span.start..];
+    let line = &rest[..rest.find(['\n', '\r']).unwrap_or(rest.len())];
+    if !is_python_markdown_block_header(line) {
+      return None;
+    }
+    // Python-Markdown takes a backslash before `!`, but before `?` or `=` the
+    // backslash would be written out as text, so those are written as the
+    // character references that render as them
+    Some(BlockStartEscape {
+      text_start: text.span.start,
+      position: 0,
+      as_character_reference: !line.starts_with('!'),
+    })
   }
 
   /// Where the text written at the start of a line has to be escaped, reading
@@ -1373,7 +1403,9 @@ fn gen_code_str<'a>(text: &'a str, context: &mut Context<'a>) -> PrintItems<'a> 
       // the words the span goes on with count as well as this one, since a
       // block can be written as several of them (ex. a table's delimiter row)
       let following_text = &self.text[word_start..];
-      if utils::wrapping_word_starts_block(word, following_text, text_can_be_wrapped_away(self.context)) {
+      if utils::wrapping_word_starts_block(word, following_text, text_can_be_wrapped_away(self.context))
+        || starts_python_markdown_block_at_line_start(word, self.context)
+      {
         return space(self.context.arena);
       }
       if self.after_maintained_newline {
@@ -1435,8 +1467,20 @@ fn gen_text<'a>(text: &Text<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
   } else {
     (text.text, Some(text.span.start))
   };
-  if let Some(position) = context.block_start_escape_at(text.span.start) {
-    let escaped = bumpalo::format!(in context.arena.bump(), "{}\\{}", &text_str[..position], &text_str[position..]);
+  if let Some(escape) = context.block_start_escape_at(text.span.start) {
+    let position = escape.position;
+    let escaped = if escape.as_character_reference {
+      let character = text_str[position..].chars().next().unwrap();
+      bumpalo::format!(
+        in context.arena.bump(),
+        "{}&#{};{}",
+        &text_str[..position],
+        character as u32,
+        &text_str[position + character.len_utf8()..]
+      )
+    } else {
+      bumpalo::format!(in context.arena.bump(), "{}\\{}", &text_str[..position], &text_str[position..])
+    };
     return gen_str(escaped.into_bump_str(), None, context);
   }
   if context.is_escaping_closing_hashes(text.span.start) {
@@ -1498,7 +1542,10 @@ fn is_callout_text(text: &str) -> bool {
 /// in this node. It's left out where the text isn't what the file holds (ex.
 /// where a character has been escaped).
 fn gen_str<'a>(text: &'a str, text_start: Option<usize>, context: &mut Context<'a>) -> PrintItems<'a> {
-  if !breaks_lines_at_spaces(context) {
+  // the whitespace after the marker of one of Python-Markdown's blocks is only
+  // kept as it was by the words being looked at one at a time
+  let keeps_marker_spacing = context.configuration.python_markdown_blocks && has_widely_spaced_marker(text);
+  if !breaks_lines_at_spaces(context) && !keeps_marker_spacing {
     // every space is written as a space, so the words are written as one
     // string rather than looked at one at a time
     let text = join_words(text, context.arena.bump());
@@ -1542,6 +1589,8 @@ fn gen_str<'a>(text: &'a str, text_start: Option<usize>, context: &mut Context<'
     /// Where the last word written began, which says whether it belongs to
     /// those leading words.
     last_word_start: usize,
+    /// Where the last word written ended.
+    last_word_end: usize,
     /// The last character written, which decides how the space that follows it
     /// reads.
     last_char: Option<char>,
@@ -1565,6 +1614,7 @@ fn gen_str<'a>(text: &'a str, text_start: Option<usize>, context: &mut Context<'
         text_start,
         leading_block_words_end: utils::leading_block_words_end(text).unwrap_or(0),
         last_word_start: 0,
+        last_word_end: 0,
         last_char: None,
         last_word_ends_with_backslash: false,
         current_word: None,
@@ -1586,6 +1636,7 @@ fn gen_str<'a>(text: &'a str, text_start: Option<usize>, context: &mut Context<'
         }
 
         self.last_word_start = start;
+        self.last_word_end = end;
         self.last_char = current_word.chars().next_back();
         self.last_word_ends_with_backslash = last_unescaped_char(current_word) == Some('\\');
         if self.writes_words_as_they_are {
@@ -1600,6 +1651,17 @@ fn gen_str<'a>(text: &'a str, text_start: Option<usize>, context: &mut Context<'
 
     /// What to write in place of the space that ran up to the next word.
     fn space_items(&self, next_word_start: usize, next_word: &str) -> PrintItems<'a> {
+      if self.context.configuration.python_markdown_blocks
+        && is_python_markdown_marker(&self.text[self.last_word_start..self.last_word_end])
+      {
+        // more than a single space after the marker of one of Python-Markdown's
+        // blocks keeps the line from being read as its header, so the
+        // whitespace is written as it was
+        let whitespace = &self.text[self.last_word_end..next_word_start];
+        if whitespace != " " && !whitespace.contains(['\n', '\r']) {
+          return gen_text_with_tabs(self.context.arena, whitespace);
+        }
+      }
       if self.last_word_ends_with_backslash {
         // the word before this one can't end a line, where its backslash
         // would be read as a hard break
@@ -1617,7 +1679,9 @@ fn gen_str<'a>(text: &'a str, text_start: Option<usize>, context: &mut Context<'
         Some(start) => self.context.text_from(start + next_word_start, start + self.text.len()),
         None => line_text,
       };
-      if utils::wrapping_word_starts_block(line_text, following_text, text_can_be_wrapped_away(self.context)) {
+      if utils::wrapping_word_starts_block(line_text, following_text, text_can_be_wrapped_away(self.context))
+        || starts_python_markdown_block_at_line_start(line_text, self.context)
+      {
         // the text would start a block of its own at the start of a line, so
         // it has to be kept off one
         return space(self.context.arena);
@@ -2340,6 +2404,26 @@ fn gen_footnote_definition<'a>(
       .into_bump_str(),
   );
   items.extend(with_indent_times(gen_nodes(footnote_definition.children, context), 4));
+  items
+}
+
+fn gen_python_markdown_block<'a>(block: &PythonMarkdownBlock<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
+  let mut items = gen_text_with_tabs(context.arena, block.header);
+  let Some(first) = block.children.first() else {
+    return items;
+  };
+  let mut content = PrintItems::new(context.arena);
+  content.push_signal(Signal::NewLine);
+  // the content may start right beneath the header or after a blank line,
+  // which reads the same
+  if context.has_leading_blankline(first.span().start) {
+    content.push_signal(Signal::NewLine);
+  }
+  // the content is laid out at the width its indentation leaves
+  context.indent_level += 4;
+  content.extend(gen_nodes(block.children, context));
+  context.indent_level -= 4;
+  items.extend(with_indent_times(content, 4));
   items
 }
 
@@ -3633,6 +3717,46 @@ fn starts_block_at_line_start(node: &Node, context: &Context) -> bool {
   let span = node.span();
   let following_text = context.text_from(span.start, span.end);
   node.starts_block_at_line_start(following_text, text_can_be_wrapped_away(context))
+    || matches!(node, Node::Text(text) if starts_python_markdown_block_at_line_start(text.text, context))
+}
+
+/// Whether the text would start one of Python-Markdown's blocks (ex. `!!! note`)
+/// if it were moved to the start of a line, where those blocks are read.
+fn starts_python_markdown_block_at_line_start(text: &str, context: &Context) -> bool {
+  context.configuration.python_markdown_blocks && starts_python_markdown_block(text)
+}
+
+/// Whether the node is text that ends with the marker of one of
+/// Python-Markdown's blocks on its own (ex. `!!!`), which the text after it
+/// can't be drawn up beside.
+fn ends_with_python_markdown_marker(node: &Node, context: &Context) -> bool {
+  context.configuration.python_markdown_blocks
+    && matches!(node, Node::Text(text) if is_python_markdown_marker(text.text.rsplit([' ', '\t']).next().unwrap_or("")))
+}
+
+/// Whether the text holds the marker of one of Python-Markdown's blocks (ex.
+/// `!!!`) followed by whitespace other than a single space, which keeps what
+/// follows from being read as the rest of a header.
+fn has_widely_spaced_marker(text: &str) -> bool {
+  let bytes = text.as_bytes();
+  [b"!!!", b"???"].iter().any(|marker| {
+    memchr::memmem::find_iter(bytes, marker).any(|start| {
+      let mut end = start + marker.len();
+      if bytes.get(end) == Some(&b'+') && marker[0] == b'?' {
+        end += 1;
+      }
+      let is_word_start = start == 0 || matches!(bytes[start - 1], b' ' | b'\t');
+      let whitespace = &bytes[end..bytes.len().min(end + 2)];
+      is_word_start && matches!(whitespace, [b'\t', ..] | [b' ', b' ' | b'\t'])
+    })
+  })
+}
+
+/// Whether the word is the marker of one of Python-Markdown's blocks that
+/// can be followed by a single space (ex. `!!!`), so that what follows it
+/// would be read differently were the whitespace after it written as one.
+fn is_python_markdown_marker(word: &str) -> bool {
+  matches!(word, "!!!" | "???" | "???+")
 }
 
 /// Whether the text after a word can be written on the line below it, which is

@@ -252,6 +252,14 @@ impl ConfigurationBuilder {
     self.insert("frontMatter.skipFormat", value.into())
   }
 
+  /// Whether to read the blocks of Python-Markdown's extensions that hold
+  /// content indented beneath a header line: admonitions (ex. `!!! note`),
+  /// collapsible blocks (ex. `??? note`) and content tabs (ex. `=== "Tab"`).
+  /// Default: `false`
+  pub fn python_markdown_blocks(&mut self, value: bool) -> &mut Self {
+    self.insert("pythonMarkdown.blocks", value.into())
+  }
+
   /// The directive used to ignore a line.
   /// Default: `dprint-ignore`
   pub fn ignore_directive(&mut self, value: &str) -> &mut Self {
@@ -338,13 +346,14 @@ mod tests {
       .table_cell_padding(TableCellPadding::Space)
       .table_min_column_width(3)
       .front_matter_skip_format(true)
+      .python_markdown_blocks(true)
       .ignore_directive("test")
       .ignore_file_directive("test")
       .ignore_start_directive("test")
       .ignore_end_directive("test");
 
     let inner_config = config.get_inner_config();
-    assert_eq!(inner_config.len(), 35);
+    assert_eq!(inner_config.len(), 36);
     let diagnostics = resolve_config(inner_config, &Default::default()).diagnostics;
     assert_eq!(diagnostics.len(), 0);
   }
