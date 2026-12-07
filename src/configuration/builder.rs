@@ -127,6 +127,12 @@ impl ConfigurationBuilder {
     self.insert("list.indentKind", value.to_string().into())
   }
 
+  /// How to number the items of an ordered list.
+  /// Default: `ListOrderedNumbering::Auto`
+  pub fn list_ordered_numbering(&mut self, value: ListOrderedNumbering) -> &mut Self {
+    self.insert("list.orderedNumbering", value.to_string().into())
+  }
+
   /// Whether to leave the code within a code block as it was written rather
   /// than formatting it with the plugin that handles the code's language.
   /// Default: `false`
@@ -301,6 +307,7 @@ mod tests {
       .heading_blank_lines_above(2)
       .list_unordered_marker(ListUnorderedMarker::Asterisks)
       .list_indent_kind(ListIndentKind::PythonMarkdown)
+      .list_ordered_numbering(ListOrderedNumbering::Same)
       .code_block_skip_format(true)
       .code_block_raise_syntax_errors(true)
       .code_block_preserve_indentation(true)
@@ -322,7 +329,7 @@ mod tests {
       .ignore_end_directive("test");
 
     let inner_config = config.get_inner_config();
-    assert_eq!(inner_config.len(), 32);
+    assert_eq!(inner_config.len(), 33);
     let diagnostics = resolve_config(inner_config, &Default::default()).diagnostics;
     assert_eq!(diagnostics.len(), 0);
   }

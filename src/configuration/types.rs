@@ -44,6 +44,9 @@ pub struct Configuration {
   pub list_unordered_marker: ListUnorderedMarker,
   #[serde(rename = "list.indentKind")]
   pub list_indent_kind: ListIndentKind,
+  /// How to number the items of an ordered list.
+  #[serde(rename = "list.orderedNumbering")]
+  pub list_ordered_numbering: ListOrderedNumbering,
   #[serde(rename = "codeBlock.skipFormat")]
   pub code_block_skip_format: bool,
   /// Whether to fail the file when the plugin that formats the code within a
@@ -284,4 +287,27 @@ generate_str_to_from![
   ListIndentKind,
   [CommonMark, "commonMark"],
   [PythonMarkdown, "pythonMarkdown"]
+];
+
+/// How to number the items of an ordered list.
+///
+/// Only the number of a list's first item changes how it renders, so the
+/// numbers of the items after it are free to be counted up or repeated.
+#[derive(Clone, PartialEq, Copy, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ListOrderedNumbering {
+  /// Counts up from the list's first number, unless the list's first two
+  /// items are both written as `1`, in which case every item is (default).
+  Auto,
+  /// Counts up from the list's first number (ex. `1.`, `2.`, `3.`).
+  Ascending,
+  /// Writes every item with the list's first number (ex. `1.`, `1.`, `1.`).
+  Same,
+}
+
+generate_str_to_from![
+  ListOrderedNumbering,
+  [Auto, "auto"],
+  [Ascending, "ascending"],
+  [Same, "same"]
 ];
