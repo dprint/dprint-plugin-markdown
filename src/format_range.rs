@@ -61,7 +61,8 @@ pub fn format_text_range(
   // the blocks are read in an arena of their own, since they're held while
   // the levels are formatted in arenas of theirs
   let bump = Bump::new();
-  let Ok(source_file) = crate::parser::parse(body, &bump, parse_options(config)) else {
+  let options = parse_options(config);
+  let Ok(source_file) = crate::parser::parse(body, &bump, options) else {
     return format_text(file_text, config, arena_pool, format_code_block_text);
   };
   let levels = match find_levels(&source_file, &range) {
@@ -83,7 +84,7 @@ pub fn format_text_range(
       &mut format_code_block_text,
     )?
     .expect("an ignored file should have been handled");
-    match find_replacement(&levels[..=depth], body, &formatted, parse_options(config)) {
+    match find_replacement(&levels[..=depth], body, &formatted, options) {
       Some((replaced_depth, replacement)) if replaced_depth == depth => break replacement,
       Some((replaced_depth, _)) => depth = replaced_depth,
       None => return format_text(file_text, config, arena_pool, format_code_block_text),
