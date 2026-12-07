@@ -6,6 +6,7 @@ use dprint_core::formatting::ir_helpers::*;
 use dprint_core::formatting::*;
 use dprint_core_macros::sc;
 use std::borrow::Cow;
+use std::sync::LazyLock;
 use unicode_width::UnicodeWidthStr;
 
 use super::common::*;
@@ -3661,7 +3662,7 @@ fn breaks_lines_at_spaces(context: &Context) -> bool {
 fn join_words<'a>(text: &'a str, bump: &'a bumpalo::Bump) -> &'a str {
   // memmem rather than `str::contains`, which only has a SIMD path for short
   // needles on x86_64, so is slow in wasm
-  if !text.starts_with(' ') && !text.ends_with(' ') && memchr::memmem::find(text.as_bytes(), b"  ").is_none() {
+  if !text.starts_with(' ') && !text.ends_with(' ') && DOUBLE_SPACE.find(text.as_bytes()).is_none() {
     return text;
   }
   let mut joined = bumpalo::collections::String::with_capacity_in(text.len(), bump);
@@ -3902,7 +3903,7 @@ fn trailing_bare_url_domain(text: &str) -> Option<&str> {
     .rsplit_once(|c: char| c.is_whitespace() || c == '<')
     .map_or(text, |(_, word)| word);
   // the start of each url along with the start of its domain
-  let scheme = memchr::memmem::find_iter(word.as_bytes(), b"://").find_map(|index| {
+  let scheme = SCHEME_SEPARATOR.find_iter(word.as_bytes()).find_map(|index| {
     let before = &word[..index];
     let scheme = &before[before.trim_end_matches(|c: char| c.is_ascii_alphabetic()).len()..];
     ["http", "https", "ftp"]
@@ -3910,12 +3911,20 @@ fn trailing_bare_url_domain(text: &str) -> Option<&str> {
       .any(|name| scheme.eq_ignore_ascii_case(name))
       .then_some((index - scheme.len(), index + "://".len()))
   });
-  let www = memchr::memmem::find_iter(word.as_bytes(), b"www.")
+  let www = WWW
+    .find_iter(word.as_bytes())
     .find(|index| *index == 0 || word[..*index].ends_with(['*', '_', '~', '(']))
     .map(|index| (index, index));
   let (_, domain) = scheme.into_iter().chain(www).min()?;
   Some(&word[domain..])
 }
+
+// substring searches, built once rather than on each search, as building one
+// costs more than searching a short text
+static DOUBLE_SPACE: LazyLock<memchr::memmem::Finder<'static>> = LazyLock::new(|| memchr::memmem::Finder::new("  "));
+static SCHEME_SEPARATOR: LazyLock<memchr::memmem::Finder<'static>> =
+  LazyLock::new(|| memchr::memmem::Finder::new("://"));
+static WWW: LazyLock<memchr::memmem::Finder<'static>> = LazyLock::new(|| memchr::memmem::Finder::new("www."));
 
 /// Allocates the character repeated `count` times in the arena.
 fn alloc_repeated(arena: &Arena, character: char, count: usize) -> &str {
