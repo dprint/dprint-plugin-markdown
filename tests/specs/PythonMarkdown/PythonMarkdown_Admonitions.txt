@@ -151,3 +151,69 @@ text
 
 !!! note tip
     c
+
+== should not read an indented header ==
+  !!! note
+    content
+
+[expect]
+\!!! note
+content
+
+== should not read an indented header within a paragraph ==
+para
+  !!! note
+
+[expect]
+para !!! note
+
+== should not read an indented header within a block's content ==
+!!! note
+    text
+      !!! inner
+            x
+
+[expect]
+!!! note
+    text !!! inner
+    x
+
+== should keep the spaces after a marker that keep a line from being a header ==
+!!!  note
+    content
+
+!!!   note "Title"
+
+[expect]
+!!!  note
+content
+
+!!!   note "Title"
+
+== should read a header written with tabs as Python-Markdown does ==
+!!!	note
+    content
+
+!!! note	
+    content
+
+!!! note	"Title"
+    content
+
+[expect]
+!!!	note
+    content
+
+!!! note
+    content
+
+!!! note	"Title"
+    content
+
+== should read the content of a block within a block quote written without the quote's markers ==
+> !!! note
+    content
+
+[expect]
+> !!! note
+>     content

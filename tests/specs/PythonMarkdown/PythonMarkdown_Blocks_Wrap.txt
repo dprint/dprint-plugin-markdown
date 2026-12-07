@@ -26,3 +26,17 @@ bb ??? note this
 
 aaaaaaaaaaaaaa
 bb === "this"
+
+== should not draw text up beside a lone marker ==
+!!!
+note
+
+???
+note
+
+[expect]
+!!!
+note
+
+???
+note

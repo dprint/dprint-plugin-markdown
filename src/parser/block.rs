@@ -92,7 +92,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
       Some(b'`') | Some(b'~') if code_fence(rest).is_some() => self.parse_fenced_code(lines, index, nodes),
       Some(b'<') if html_block_kind(rest, false).is_some() => self.parse_html_block(lines, index, nodes),
       Some(b'[') if footnote_definition_name(rest).is_some() => self.parse_footnote_definition(lines, index, nodes),
-      Some(b'!' | b'?' | b'=') if self.python_markdown_blocks && is_python_markdown_block_header(rest) => {
+      Some(b'!' | b'?' | b'=') if self.is_python_markdown_block_header(line) => {
         self.parse_python_markdown_block(lines, index, nodes)
       }
       Some(_) if is_thematic_break(rest) => {
@@ -491,10 +491,18 @@ impl<'a, 'c> BlockParser<'a, 'c> {
         end += 1;
         continue;
       }
-      if line.is_lazy || line.indent_columns() < CODE_INDENT {
+      if line.indent_columns() < CODE_INDENT {
         break;
       }
-      content.push(line.strip_columns(CODE_INDENT));
+      // a container's lazy line can't be more than the paragraph it continues
+      // in CommonMark, but Python-Markdown reads the lines it gathers for a
+      // block quote as blocks of their own, so the block's content can be
+      // written without the quote's markers (ex. `> !!! note` with the content
+      // beneath it unquoted)
+      content.push(ContentLine {
+        is_lazy: false,
+        ..line.strip_columns(CODE_INDENT)
+      });
       end += 1;
       last_content = end;
     }
@@ -513,6 +521,18 @@ impl<'a, 'c> BlockParser<'a, 'c> {
       .into(),
     );
     end
+  }
+
+  /// Whether the line is the header of a block of one of Python-Markdown's
+  /// extensions, which is only read where the option to read them is on.
+  ///
+  /// Python-Markdown only reads a header written at the start of the line, so
+  /// one that's indented at all is the text it looks like.
+  fn is_python_markdown_block_header(&self, line: ContentLine<'a>) -> bool {
+    self.python_markdown_blocks
+      && line.virtual_spaces == 0
+      && !line.text.starts_with([' ', '\t'])
+      && is_python_markdown_block_header(line.text)
   }
 
   // ==== paragraphs and what they can turn into ====
@@ -897,7 +917,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
       Some(b'[') => footnote_definition_name(rest).is_some(),
       // Python-Markdown reads the header of one of its blocks wherever a line
       // begins, splitting the paragraph it's written in
-      Some(b'!' | b'?' | b'=') if self.python_markdown_blocks && is_python_markdown_block_header(rest) => true,
+      Some(b'!' | b'?' | b'=') if self.is_python_markdown_block_header(line) => true,
       Some(_) if is_thematic_break(rest) => true,
       // a list item only interrupts a paragraph when it isn't empty, and an
       // ordered one has to start at 1
@@ -1358,8 +1378,6 @@ fn followed_by_space(bytes: &[u8], index: usize) -> bool {
   matches!(bytes.get(index), None | Some(b' ') | Some(b'\t'))
 }
 
-/// Whether the text is a `:` marker followed by whitespace or nothing, which
-/// starts the definition of the term above it.
 /// Whether the text could begin the header of a block of one of
 /// Python-Markdown's extensions (ex. `!!! note`) if a line began with it.
 ///
@@ -1379,7 +1397,12 @@ pub fn starts_python_markdown_block(text: &str) -> bool {
 ///   which names types, gives a title, or both
 /// - a content tab from pymdownx's tabbed (ex. `=== "Tab"`), whose marker can
 ///   be followed by `!` and `+` and which has to give a title
-fn is_python_markdown_block_header(text: &str) -> bool {
+pub fn is_python_markdown_block_header(text: &str) -> bool {
+  // Python-Markdown expands tabs to spaces before it reads a line, so a tab
+  // separates the parts of a header as well as the spaces it becomes do
+  if text.contains('\t') {
+    return is_python_markdown_block_header(&expand_tabs(text));
+  }
   let text = text.trim_end_matches(' ');
   if let Some(rest) = text.strip_prefix("!!!") {
     return matches!(types_and_title(rest), Some((true, _)));
@@ -1436,6 +1459,25 @@ fn is_quoted_title(text: &str) -> bool {
   text.len() >= 2 && text.starts_with('"') && text.ends_with('"')
 }
 
+/// The text with each tab replaced by the spaces that reach the next tab stop.
+fn expand_tabs(text: &str) -> String {
+  let mut expanded = String::with_capacity(text.len() + CODE_INDENT);
+  let mut column = 0;
+  for character in text.chars() {
+    if character == '\t' {
+      let width = CODE_INDENT - column % CODE_INDENT;
+      expanded.extend(std::iter::repeat_n(' ', width));
+      column += width;
+    } else {
+      expanded.push(character);
+      column += 1;
+    }
+  }
+  expanded
+}
+
+/// Whether the text is a `:` marker followed by whitespace or nothing, which
+/// starts the definition of the term above it.
 fn is_definition_marker(text: &str) -> bool {
   text.starts_with(':') && matches!(text.as_bytes().get(1), None | Some(b' ') | Some(b'\t'))
 }

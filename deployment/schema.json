@@ -449,7 +449,7 @@
         "description": "Formats the content of the blocks, keeping it indented beneath its header."
       }, {
         "const": false,
-        "description": "Reads the blocks as CommonMark does, which makes the header a paragraph and the content indented beneath it a code block."
+        "description": "Reads the blocks as CommonMark does, which makes the header a paragraph. Content written right beneath the header is more of that paragraph, and content after a blank line is an indented code block."
       }]
     },
     "deno": {

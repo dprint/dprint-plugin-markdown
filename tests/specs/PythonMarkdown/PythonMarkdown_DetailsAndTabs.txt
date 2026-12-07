@@ -72,3 +72,31 @@
 
 ===+ "Selected"
     f
+
+!! should not read indented headers !!
+ ??? note
+    content
+
+ === "Tab"
+    content
+
+[expect]
+&#63;?? note
+content
+
+&#61;== "Tab"
+content
+
+!! should keep whitespace after a marker that keeps a line from being a header !!
+???  note
+    content
+
+???+	note
+    content
+
+[expect]
+???  note
+content
+
+???+	note
+content
