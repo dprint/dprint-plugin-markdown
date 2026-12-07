@@ -600,10 +600,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
       block_end += 1;
     }
     let content = &lines[index..block_end];
-    if !content
-      .iter()
-      .any(|line| memchr::memmem::find(line.text.as_bytes(), b"]:").is_some())
-    {
+    if !content.iter().any(|line| contains_bracket_colon(line.text)) {
       return index;
     }
 
@@ -998,7 +995,7 @@ fn is_table_delimiter_shape(text: &str) -> bool {
   // the first byte rules most text out before the scans that look through all
   // of it, which the formatter asks about a line at a time as it wraps one
   matches!(text.as_bytes().first(), Some(b'-' | b':' | b'|' | b' ' | b'\t'))
-    && text.contains('-')
+    && memchr::memchr(b'-', text.as_bytes()).is_some()
     && has_unescaped_pipe(text)
     && text.bytes().all(|b| matches!(b, b'-' | b':' | b'|' | b' ' | b'\t'))
 }
@@ -1582,13 +1579,21 @@ fn has_unescaped_pipe(text: &str) -> bool {
   false
 }
 
+/// Whether the text contains a `]:`, which every link reference definition
+/// does. A `]` is rare enough in text that finding each one beats building a
+/// substring searcher for each line.
+fn contains_bracket_colon(text: &str) -> bool {
+  let bytes = text.as_bytes();
+  memchr::memchr_iter(b']', bytes).any(|index| bytes.get(index + 1) == Some(&b':'))
+}
+
 /// The column alignments of a table's delimiter row, when the text is one and
 /// it has as many columns as the header line above it.
 fn table_delimiter_row<'b>(text: &str, header: &str, bump: &'b Bump) -> Option<&'b [ColumnAlignment]> {
   // the cheap checks come first because this runs on the second line of every
   // paragraph, while a table's delimiter row is rare. A row with no `|` at all
   // would make a table out of any two lines of prose.
-  if !text.contains('-') || !has_unescaped_pipe(text) || !has_unescaped_pipe(header) {
+  if memchr::memchr(b'-', text.as_bytes()).is_none() || !has_unescaped_pipe(text) || !has_unescaped_pipe(header) {
     return None;
   }
   let cells = table_cell_ranges(text, bump);
