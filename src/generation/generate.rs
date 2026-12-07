@@ -44,7 +44,7 @@ pub fn generate<'a>(node: &Node<'a>, context: &mut Context<'a>) -> PrintItems<'a
     Node::DefinitionListTitle(_) => unreachable!("this should be handled by gen_definition_list"),
     Node::DefinitionListDefinition(_) => unreachable!("this should be handled by gen_definition_list"),
     Node::TaskListMarker(_) => unreachable!("this should be handled by gen_paragraph"),
-    Node::HorizontalRule(node) => gen_horizontal_rule(context.arena, node, position),
+    Node::HorizontalRule(node) => gen_horizontal_rule(node, position, context),
     Node::SoftBreak(_) => PrintItems::new(context.arena),
     Node::HardBreak(node) => gen_hard_break(node, position, context),
     Node::Table(node) => gen_table(node, context),
@@ -1057,9 +1057,10 @@ fn gen_code_block<'a>(code_block: &CodeBlock<'a>, position: NodePosition, contex
   };
   // a backtick fence's info string can't hold a backtick, so a tag with one in
   // it has to be fenced with tildes
-  let fence_char = match code_block.tag() {
-    Some(tag) if tag.contains('`') => '~',
-    _ => '`',
+  let fence_char = match (context.configuration.code_block_fence, code_block.tag()) {
+    (CodeBlockFence::Tildes, _) => '~',
+    (CodeBlockFence::Backticks, Some(tag)) if tag.contains('`') => '~',
+    (CodeBlockFence::Backticks, _) => '`',
   };
   let fence_text = alloc_repeated(context.arena, fence_char, get_fence_count(code_text, fence_char));
   // an indented code block can only be written with indentation where nothing
@@ -3081,16 +3082,19 @@ fn gen_task_list_marker<'a>(marker: &TaskListMarker, context: &mut Context<'a>) 
   items
 }
 
-fn gen_horizontal_rule<'a>(arena: &'a Arena, _: &HorizontalRule, position: NodePosition) -> PrintItems<'a> {
+fn gen_horizontal_rule<'a>(_: &HorizontalRule, position: NodePosition, context: &Context<'a>) -> PrintItems<'a> {
   // a break made of the same character as the marker beside it would read as
   // one long break instead (ex. `- ---`), and one made of dashes below a
   // paragraph would underline it into a heading
-  let runs_together = position.marker.is_some_and(|marker| marker.char == Some('-'));
-  if runs_together || position.after_paragraph {
-    "***".into_print_items(arena)
-  } else {
-    "---".into_print_items(arena)
-  }
+  let runs_together = |character| position.marker.is_some_and(|marker| marker.char == Some(character));
+  let text = match context.configuration.thematic_break_kind {
+    ThematicBreakKind::Dashes if runs_together('-') || position.after_paragraph => "***",
+    ThematicBreakKind::Dashes => "---",
+    ThematicBreakKind::Asterisks if runs_together('*') => "---",
+    ThematicBreakKind::Asterisks => "***",
+    ThematicBreakKind::Underscores => "___",
+  };
+  text.into_print_items(context.arena)
 }
 
 /// Generates a hard break, which has no representation on a single line, so it

@@ -74,6 +74,13 @@
       ]
     },
     {
+      "title": "Thematic breaks",
+      "description": "The character thematic breaks are written with.",
+      "properties": [
+        "thematicBreak.kind"
+      ]
+    },
+    {
       "title": "Lists",
       "description": "The markers and indentation of list items.",
       "properties": [
@@ -92,6 +99,7 @@
         "codeBlock.raiseSyntaxErrors",
         "codeBlock.preserveIndentation",
         "codeBlock.preserveBlankLines",
+        "codeBlock.fence",
         "codeBlock.useTabs",
         "codeBlock.indentWidth",
         "tags"
@@ -244,6 +252,21 @@
         "description": "Uses two trailing spaces for hard line breaks. Note that some tools strip trailing whitespace, which would silently remove these hard line breaks."
       }]
     },
+    "thematicBreak.kind": {
+      "description": "The character to write thematic breaks with. Where that character would change what the break is read as, the other one of dashes and asterisks is written instead: dashes beneath a paragraph would underline it into a heading, and a break of the same character as the list marker beside it would read as one longer break.",
+      "type": "string",
+      "default": "dashes",
+      "oneOf": [{
+        "const": "dashes",
+        "description": "Writes `---`."
+      }, {
+        "const": "asterisks",
+        "description": "Writes `***`."
+      }, {
+        "const": "underscores",
+        "description": "Writes `___`."
+      }]
+    },
     "list.unorderedMarker": {
       "description": "The character to write the marker of an unordered list's items with.",
       "type": "string",
@@ -329,6 +352,18 @@
       }, {
         "const": false,
         "description": "Removes the blank lines at the start and end of a fenced code block."
+      }]
+    },
+    "codeBlock.fence": {
+      "description": "The character to write the fences of a fenced code block with. A code block whose info string holds a backtick is always fenced with tildes, since a backtick fence's info string can't hold one.",
+      "type": "string",
+      "default": "backticks",
+      "oneOf": [{
+        "const": "backticks",
+        "description": "Fences code blocks with backticks (ex. ```` ``` ````)."
+      }, {
+        "const": "tildes",
+        "description": "Fences code blocks with tildes (ex. `~~~`)."
       }]
     },
     "codeBlock.useTabs": {
@@ -558,6 +593,18 @@
       "minimum": 1,
       "type": "integer"
     },
+    "thematicBreak.kind": {
+      "$ref": "#/definitions/thematicBreak.kind",
+      "x-example": {
+        "input": [
+          "Above",
+          "",
+          "* * *",
+          "",
+          "Below"
+        ]
+      }
+    },
     "list.unorderedMarker": {
       "$ref": "#/definitions/list.unorderedMarker",
       "x-example": {
@@ -615,6 +662,16 @@
           "",
           "cargo build",
           "",
+          "```"
+        ]
+      }
+    },
+    "codeBlock.fence": {
+      "$ref": "#/definitions/codeBlock.fence",
+      "x-example": {
+        "input": [
+          "```sh",
+          "cargo build",
           "```"
         ]
       }

@@ -115,6 +115,12 @@ impl ConfigurationBuilder {
     self.insert("heading.blankLinesAbove", (value as i32).into())
   }
 
+  /// The character to write thematic breaks with.
+  /// Default: `ThematicBreakKind::Dashes`
+  pub fn thematic_break_kind(&mut self, value: ThematicBreakKind) -> &mut Self {
+    self.insert("thematicBreak.kind", value.to_string().into())
+  }
+
   /// The character to write the marker of an unordered list's items with.
   /// Default: `ListUnorderedMarker::Dashes`
   pub fn list_unordered_marker(&mut self, value: ListUnorderedMarker) -> &mut Self {
@@ -160,6 +166,13 @@ impl ConfigurationBuilder {
   /// Default: `false`
   pub fn code_block_preserve_blank_lines(&mut self, value: bool) -> &mut Self {
     self.insert("codeBlock.preserveBlankLines", value.into())
+  }
+
+  /// The character to write the fences of a fenced code block with. A code
+  /// block whose info string holds a backtick is always fenced with tildes.
+  /// Default: `CodeBlockFence::Backticks`
+  pub fn code_block_fence(&mut self, value: CodeBlockFence) -> &mut Self {
+    self.insert("codeBlock.fence", value.to_string().into())
   }
 
   /// Whether the plugin that formats the code within a code block should use
@@ -305,6 +318,7 @@ mod tests {
       .max_blank_lines(2)
       .heading_kind(HeadingKind::Atx)
       .heading_blank_lines_above(2)
+      .thematic_break_kind(ThematicBreakKind::Underscores)
       .list_unordered_marker(ListUnorderedMarker::Asterisks)
       .list_indent_kind(ListIndentKind::PythonMarkdown)
       .list_ordered_numbering(ListOrderedNumbering::Same)
@@ -312,6 +326,7 @@ mod tests {
       .code_block_raise_syntax_errors(true)
       .code_block_preserve_indentation(true)
       .code_block_preserve_blank_lines(true)
+      .code_block_fence(CodeBlockFence::Tildes)
       .code_block_use_tabs(true)
       .code_block_indent_width(2)
       .html_skip_format(true)
@@ -329,7 +344,7 @@ mod tests {
       .ignore_end_directive("test");
 
     let inner_config = config.get_inner_config();
-    assert_eq!(inner_config.len(), 33);
+    assert_eq!(inner_config.len(), 35);
     let diagnostics = resolve_config(inner_config, &Default::default()).diagnostics;
     assert_eq!(diagnostics.len(), 0);
   }
