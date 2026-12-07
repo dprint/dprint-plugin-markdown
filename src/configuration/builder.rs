@@ -156,6 +156,13 @@ impl ConfigurationBuilder {
     self.insert("codeBlock.preserveBlankLines", value.into())
   }
 
+  /// The character to write the fences of a fenced code block with. A code
+  /// block whose info string holds a backtick is always fenced with tildes.
+  /// Default: `CodeBlockFence::Backticks`
+  pub fn code_block_fence(&mut self, value: CodeBlockFence) -> &mut Self {
+    self.insert("codeBlock.fence", value.to_string().into())
+  }
+
   /// Whether the plugin that formats the code within a code block should use
   /// tabs, overriding that plugin's own `useTabs` configuration.
   /// Default: not overridden
@@ -305,6 +312,7 @@ mod tests {
       .code_block_raise_syntax_errors(true)
       .code_block_preserve_indentation(true)
       .code_block_preserve_blank_lines(true)
+      .code_block_fence(CodeBlockFence::Tildes)
       .code_block_use_tabs(true)
       .code_block_indent_width(2)
       .html_skip_format(true)
@@ -322,7 +330,7 @@ mod tests {
       .ignore_end_directive("test");
 
     let inner_config = config.get_inner_config();
-    assert_eq!(inner_config.len(), 32);
+    assert_eq!(inner_config.len(), 33);
     let diagnostics = resolve_config(inner_config, &Default::default()).diagnostics;
     assert_eq!(diagnostics.len(), 0);
   }

@@ -55,6 +55,9 @@ pub struct Configuration {
   pub code_block_preserve_indentation: bool,
   #[serde(rename = "codeBlock.preserveBlankLines")]
   pub code_block_preserve_blank_lines: bool,
+  /// The character to write the fences of a fenced code block with.
+  #[serde(rename = "codeBlock.fence")]
+  pub code_block_fence: CodeBlockFence,
   /// Whether to override the `useTabs` configuration of the plugin that
   /// formats the code within a code block. `None` leaves it to that plugin.
   #[serde(rename = "codeBlock.useTabs")]
@@ -285,3 +288,19 @@ generate_str_to_from![
   [CommonMark, "commonMark"],
   [PythonMarkdown, "pythonMarkdown"]
 ];
+
+/// The character to write the fences of a [fenced code block](https://spec.commonmark.org/0.31.2/#fenced-code-blocks)
+/// with.
+///
+/// A code block whose info string holds a backtick is always fenced with
+/// tildes, since a backtick fence's info string can't hold one.
+#[derive(Clone, PartialEq, Copy, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CodeBlockFence {
+  /// Fences code blocks with backticks (ex. ```` ``` ````) (default).
+  Backticks,
+  /// Fences code blocks with tildes (ex. `~~~`).
+  Tildes,
+}
+
+generate_str_to_from![CodeBlockFence, [Backticks, "backticks"], [Tildes, "tildes"]];
