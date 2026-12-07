@@ -1,0 +1,64 @@
+~~ codeBlock.fence: tildes ~~
+!! should fence code blocks with tildes !!
+```ts
+const t = 5;
+```
+
+~~~
+other
+~~~
+
+[expect]
+~~~ts
+const t = 5;
+~~~
+
+~~~
+other
+~~~
+
+!! should write more tildes than the code holds in a row !!
+```
+~~~
+code
+~~~~
+```
+
+[expect]
+~~~~~
+~~~
+code
+~~~~
+~~~~~
+
+!! should keep backticks within the code and info string !!
+````
+```
+code
+```
+````
+
+~~~ a`b
+code
+~~~
+
+[expect]
+~~~
+```
+code
+```
+~~~
+
+~~~a`b
+code
+~~~
+
+!! should separate an info string that starts with a tilde from the fence !!
+``` ~a
+code
+```
+
+[expect]
+~~~ ~a
+code
+~~~
