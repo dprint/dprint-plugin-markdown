@@ -117,6 +117,13 @@
       ]
     },
     {
+      "title": "Front matter",
+      "description": "The yaml front matter at the top of the file.",
+      "properties": [
+        "frontMatter.skipFormat"
+      ]
+    },
+    {
       "title": "Ignore comments",
       "description": "The comments that make the formatter leave Markdown as is.",
       "properties": [
@@ -414,6 +421,18 @@
       "minimum": 1,
       "maximum": 255
     },
+    "frontMatter.skipFormat": {
+      "description": "Whether to leave the yaml front matter at the top of the file as it was written rather than formatting it with the plugin that handles yaml.",
+      "type": "boolean",
+      "default": false,
+      "oneOf": [{
+        "const": true,
+        "description": "Leaves the front matter as it was written."
+      }, {
+        "const": false,
+        "description": "Formats the front matter with the plugin that handles yaml."
+      }]
+    },
     "deno": {
       "description": "Top level configuration that sets the configuration to what is used in Deno.",
       "type": "boolean",
@@ -648,6 +667,17 @@
     },
     "table.minColumnWidth": {
       "$ref": "#/definitions/table.minColumnWidth"
+    },
+    "frontMatter.skipFormat": {
+      "$ref": "#/definitions/frontMatter.skipFormat",
+      "x-example": {
+        "input": [
+          "---",
+          "title:   Some Title",
+          "tags: [a,  b]",
+          "---"
+        ]
+      }
     },
     "deno": {
       "$ref": "#/definitions/deno"

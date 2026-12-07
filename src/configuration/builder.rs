@@ -226,6 +226,13 @@ impl ConfigurationBuilder {
     self.insert("table.minColumnWidth", (value as i32).into())
   }
 
+  /// Whether to leave the yaml front matter at the top of the file as it was
+  /// written rather than formatting it with the plugin that handles yaml.
+  /// Default: `false`
+  pub fn front_matter_skip_format(&mut self, value: bool) -> &mut Self {
+    self.insert("frontMatter.skipFormat", value.into())
+  }
+
   /// The directive used to ignore a line.
   /// Default: `dprint-ignore`
   pub fn ignore_directive(&mut self, value: &str) -> &mut Self {
@@ -308,13 +315,14 @@ mod tests {
       .table_skip_format(true)
       .table_cell_padding(TableCellPadding::Space)
       .table_min_column_width(3)
+      .front_matter_skip_format(true)
       .ignore_directive("test")
       .ignore_file_directive("test")
       .ignore_start_directive("test")
       .ignore_end_directive("test");
 
     let inner_config = config.get_inner_config();
-    assert_eq!(inner_config.len(), 31);
+    assert_eq!(inner_config.len(), 32);
     let diagnostics = resolve_config(inner_config, &Default::default()).diagnostics;
     assert_eq!(diagnostics.len(), 0);
   }
