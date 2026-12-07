@@ -346,10 +346,7 @@ impl<'a, 'b> InlineParser<'a, 'b> {
   /// which skips over the text between them in one go.
   fn next_syntax_byte(&self, from: usize) -> usize {
     let bytes = self.text.bytes();
-    match bytes
-      .get(from..)
-      .and_then(|rest| rest.iter().position(|b| IS_SYNTAX_BYTE[*b as usize]))
-    {
+    match bytes.get(from..).and_then(find_syntax_byte) {
       Some(offset) => from + offset,
       None => bytes.len(),
     }
@@ -1099,16 +1096,76 @@ pub fn is_markdown_punctuation(c: char) -> bool {
 
 /// The bytes [`InlineParser::parse`] does anything with, rather than read past
 /// as text.
+const SYNTAX_BYTES: &[u8] = b"\\`\n<[!]*_~$";
+
 static IS_SYNTAX_BYTE: [bool; 256] = {
   let mut table = [false; 256];
-  let syntax = b"\\`\n<[!]*_~$";
   let mut i = 0;
-  while i < syntax.len() {
-    table[syntax[i] as usize] = true;
+  while i < SYNTAX_BYTES.len() {
+    table[SYNTAX_BYTES[i] as usize] = true;
     i += 1;
   }
   table
 };
+
+/// The syntax bytes by their low and high nibbles, so that a byte is one when
+/// `low[byte & 0xf] & high[byte >> 4]` isn't zero. Each high nibble a syntax
+/// byte has gets a bit of its own, and a low nibble has the bits of the high
+/// nibbles it makes a syntax byte with. This is how wasm SIMD looks up sixteen
+/// bytes at once, since it can only index a table of sixteen.
+#[cfg_attr(not(all(target_arch = "wasm32", target_feature = "simd128")), allow(dead_code))]
+const SYNTAX_NIBBLES: ([u8; 16], [u8; 16]) = {
+  let mut low = [0u8; 16];
+  let mut high = [0u8; 16];
+  let mut bits = 0;
+  let mut i = 0;
+  while i < SYNTAX_BYTES.len() {
+    let byte = SYNTAX_BYTES[i];
+    let h = (byte >> 4) as usize;
+    if high[h] == 0 {
+      assert!(bits < 8, "the syntax bytes have more high nibbles than a byte has bits");
+      high[h] = 1 << bits;
+      bits += 1;
+    }
+    low[(byte & 0xf) as usize] |= high[h];
+    i += 1;
+  }
+  (low, high)
+};
+
+/// The index of the first byte that could begin some syntax.
+fn find_syntax_byte(bytes: &[u8]) -> Option<usize> {
+  #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+  {
+    use core::arch::wasm32::*;
+    // SAFETY: each table is sixteen bytes, and `v128_load` doesn't need them aligned
+    let (low_table, high_table) = unsafe {
+      (
+        v128_load(SYNTAX_NIBBLES.0.as_ptr() as *const v128),
+        v128_load(SYNTAX_NIBBLES.1.as_ptr() as *const v128),
+      )
+    };
+    let mut offset = 0;
+    while offset + 16 <= bytes.len() {
+      // SAFETY: the sixteen bytes from `offset` are within the slice
+      let chunk = unsafe { v128_load(bytes.as_ptr().add(offset) as *const v128) };
+      let low = i8x16_swizzle(low_table, v128_and(chunk, u8x16_splat(0xf)));
+      // a byte past ascii indexes a zero here, as no syntax byte is one
+      let high = i8x16_swizzle(high_table, u8x16_shr(chunk, 4));
+      let mask = i8x16_bitmask(i8x16_ne(v128_and(low, high), u8x16_splat(0)));
+      if mask != 0 {
+        return Some(offset + mask.trailing_zeros() as usize);
+      }
+      offset += 16;
+    }
+    bytes[offset..]
+      .iter()
+      .position(|b| IS_SYNTAX_BYTE[*b as usize])
+      .map(|index| offset + index)
+  }
+  #[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
+  bytes.iter().position(|b| IS_SYNTAX_BYTE[*b as usize])
+}
 
 #[cfg(test)]
 mod test {
@@ -1123,6 +1180,15 @@ mod test {
     }
     for c in ['a', '0', ' ', '世', 'テ', '가', 'é', '\u{a0}'] {
       assert!(!is_markdown_punctuation(c), "{c} should not be punctuation");
+    }
+  }
+
+  #[test]
+  fn syntax_nibbles_find_the_syntax_bytes() {
+    let (low, high) = SYNTAX_NIBBLES;
+    for byte in 0..=255u8 {
+      let found = low[(byte & 0xf) as usize] & high[(byte >> 4) as usize] != 0;
+      assert_eq!(found, IS_SYNTAX_BYTE[byte as usize], "{byte:#04x}");
     }
   }
 
