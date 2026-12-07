@@ -2823,8 +2823,13 @@ fn gen_list<'a>(list: &List<'a>, is_alternate: bool, context: &mut Context<'a>) 
       let mut bullets_beside = 0;
       let prefix_text = if let Some(start_index) = list.start_index {
         let end_char = if is_alternate { ")" } else { "." };
-        let display_index = if is_all_ones_list(list, context) {
-          1
+        let repeats_number = match context.configuration.list_ordered_numbering {
+          ListOrderedNumbering::Auto => is_all_ones_list(list, context),
+          ListOrderedNumbering::Ascending => false,
+          ListOrderedNumbering::Same => true,
+        };
+        let display_index = if repeats_number {
+          start_index
         } else if start_index + list.children.len() as u64 > MAX_LIST_NUMBER + 1 {
           // a marker of more than nine digits starts no list item, so the
           // numbers are kept as written rather than counted past that
@@ -3849,7 +3854,6 @@ fn new_line_or_space<'a>(context: &Context<'a>) -> PrintItems<'a> {
   }
 }
 
-/// If the list's first items are both 1s
 /// The largest number an ordered list item can be marked with, as CommonMark
 /// allows a marker no more than nine digits.
 const MAX_LIST_NUMBER: u64 = 999_999_999;
@@ -3867,6 +3871,7 @@ fn written_list_number(item: &Node, context: &Context) -> Option<u64> {
   }
 }
 
+/// Whether the list's first two items are both marked with 1.
 fn is_all_ones_list(list: &List, context: &Context) -> bool {
   list.start_index == Some(1)
     && matches!(
