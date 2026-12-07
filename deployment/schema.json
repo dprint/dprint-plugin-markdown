@@ -669,15 +669,7 @@
       "$ref": "#/definitions/table.minColumnWidth"
     },
     "frontMatter.skipFormat": {
-      "$ref": "#/definitions/frontMatter.skipFormat",
-      "x-example": {
-        "input": [
-          "---",
-          "title:   Some Title",
-          "tags: [a,  b]",
-          "---"
-        ]
-      }
+      "$ref": "#/definitions/frontMatter.skipFormat"
     },
     "deno": {
       "$ref": "#/definitions/deno"
