@@ -115,6 +115,12 @@ impl ConfigurationBuilder {
     self.insert("heading.blankLinesAbove", (value as i32).into())
   }
 
+  /// The character to write thematic breaks with.
+  /// Default: `ThematicBreakKind::Dashes`
+  pub fn thematic_break_kind(&mut self, value: ThematicBreakKind) -> &mut Self {
+    self.insert("thematicBreak.kind", value.to_string().into())
+  }
+
   /// The character to write the marker of an unordered list's items with.
   /// Default: `ListUnorderedMarker::Dashes`
   pub fn list_unordered_marker(&mut self, value: ListUnorderedMarker) -> &mut Self {
@@ -299,6 +305,7 @@ mod tests {
       .max_blank_lines(2)
       .heading_kind(HeadingKind::Atx)
       .heading_blank_lines_above(2)
+      .thematic_break_kind(ThematicBreakKind::Underscores)
       .list_unordered_marker(ListUnorderedMarker::Asterisks)
       .list_indent_kind(ListIndentKind::PythonMarkdown)
       .code_block_skip_format(true)
@@ -322,7 +329,7 @@ mod tests {
       .ignore_end_directive("test");
 
     let inner_config = config.get_inner_config();
-    assert_eq!(inner_config.len(), 32);
+    assert_eq!(inner_config.len(), 33);
     let diagnostics = resolve_config(inner_config, &Default::default()).diagnostics;
     assert_eq!(diagnostics.len(), 0);
   }
