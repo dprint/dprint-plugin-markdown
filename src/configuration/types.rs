@@ -98,6 +98,10 @@ pub struct Configuration {
   /// out to a width.
   #[serde(rename = "table.minColumnWidth")]
   pub table_min_column_width: u8,
+  /// Whether to leave the yaml front matter at the top of the file as it was
+  /// written rather than formatting it with the plugin that handles yaml.
+  #[serde(rename = "frontMatter.skipFormat")]
+  pub front_matter_skip_format: bool,
   pub ignore_directive: String,
   pub ignore_file_directive: String,
   pub ignore_start_directive: String,

@@ -407,6 +407,30 @@ not  code
   }
 
   #[test]
+  fn front_matter_skip_format() {
+    let input_text = "---\ntitle:   Some Title\n---\n\n# Title\n\n```yaml\na:   b\n```\n";
+    let format_yaml = |tag: &str, text: &str, _: u32| {
+      assert_eq!(tag, "yaml");
+      Ok(Some(text.replace(":   ", ": ")))
+    };
+
+    let config = ConfigurationBuilder::new().build();
+    let result = format_text(input_text, &config, &ArenaPool::new(), format_yaml).unwrap();
+    assert_eq!(
+      result.as_deref(),
+      Some("---\ntitle: Some Title\n---\n\n# Title\n\n```yaml\na: b\n```\n")
+    );
+
+    // only the front matter is left as written, not yaml code blocks
+    let config = ConfigurationBuilder::new().front_matter_skip_format(true).build();
+    let result = format_text(input_text, &config, &ArenaPool::new(), format_yaml).unwrap();
+    assert_eq!(
+      result.as_deref(),
+      Some("---\ntitle:   Some Title\n---\n\n# Title\n\n```yaml\na: b\n```\n")
+    );
+  }
+
+  #[test]
   fn nested_markdown_forwards_inner_tags() {
     let config = ConfigurationBuilder::new().build();
     for outer_tag in ["markdown", "md", "MD", "Markdown"] {
