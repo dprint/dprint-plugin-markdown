@@ -98,6 +98,7 @@
         "codeBlock.raiseSyntaxErrors",
         "codeBlock.preserveIndentation",
         "codeBlock.preserveBlankLines",
+        "codeBlock.fence",
         "codeBlock.useTabs",
         "codeBlock.indentWidth",
         "tags"
@@ -335,6 +336,18 @@
       }, {
         "const": false,
         "description": "Removes the blank lines at the start and end of a fenced code block."
+      }]
+    },
+    "codeBlock.fence": {
+      "description": "The character to write the fences of a fenced code block with. A code block whose info string holds a backtick is always fenced with tildes, since a backtick fence's info string can't hold one.",
+      "type": "string",
+      "default": "backticks",
+      "oneOf": [{
+        "const": "backticks",
+        "description": "Fences code blocks with backticks (ex. ```` ``` ````)."
+      }, {
+        "const": "tildes",
+        "description": "Fences code blocks with tildes (ex. `~~~`)."
       }]
     },
     "codeBlock.useTabs": {
@@ -623,6 +636,16 @@
           "",
           "cargo build",
           "",
+          "```"
+        ]
+      }
+    },
+    "codeBlock.fence": {
+      "$ref": "#/definitions/codeBlock.fence",
+      "x-example": {
+        "input": [
+          "```sh",
+          "cargo build",
           "```"
         ]
       }

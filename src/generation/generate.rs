@@ -1057,9 +1057,10 @@ fn gen_code_block<'a>(code_block: &CodeBlock<'a>, position: NodePosition, contex
   };
   // a backtick fence's info string can't hold a backtick, so a tag with one in
   // it has to be fenced with tildes
-  let fence_char = match code_block.tag() {
-    Some(tag) if tag.contains('`') => '~',
-    _ => '`',
+  let fence_char = match (context.configuration.code_block_fence, code_block.tag()) {
+    (CodeBlockFence::Tildes, _) => '~',
+    (CodeBlockFence::Backticks, Some(tag)) if tag.contains('`') => '~',
+    (CodeBlockFence::Backticks, _) => '`',
   };
   let fence_text = alloc_repeated(context.arena, fence_char, get_fence_count(code_text, fence_char));
   // an indented code block can only be written with indentation where nothing
