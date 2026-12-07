@@ -30,6 +30,7 @@ pub fn generate<'a>(node: &Node<'a>, context: &mut Context<'a>) -> PrintItems<'a
     Node::InlineMath(node) => gen_inline_math(node, context),
     Node::FootnoteReference(node) => gen_footnote_reference(node, context),
     Node::FootnoteDefinition(node) => gen_footnote_definition(node, context),
+    Node::PythonMarkdownBlock(node) => gen_python_markdown_block(node, context),
     Node::InlineLink(node) => gen_inline_link(node, context),
     Node::ReferenceLink(node) => gen_reference_link(node, context),
     Node::ShortcutLink(node) => gen_shortcut_link(node, context),
@@ -403,6 +404,7 @@ fn gen_nodes_within_breaks<'a>(nodes: &[Node<'a>], context: &mut Context<'a>) ->
           | Node::Paragraph(_)
           | Node::CodeBlock(_)
           | Node::FootnoteDefinition(_)
+          | Node::PythonMarkdownBlock(_)
           | Node::HorizontalRule(_)
           | Node::List(_)
           | Node::DefinitionList(_)
@@ -435,6 +437,7 @@ fn gen_nodes_within_breaks<'a>(nodes: &[Node<'a>], context: &mut Context<'a>) ->
           | Node::Paragraph(_)
           | Node::CodeBlock(_)
           | Node::FootnoteDefinition(_)
+          | Node::PythonMarkdownBlock(_)
           | Node::HorizontalRule(_)
           | Node::List(_)
           | Node::DefinitionList(_)
@@ -1372,7 +1375,9 @@ fn gen_code_str<'a>(text: &'a str, context: &mut Context<'a>) -> PrintItems<'a> 
       // the words the span goes on with count as well as this one, since a
       // block can be written as several of them (ex. a table's delimiter row)
       let following_text = &self.text[word_start..];
-      if utils::wrapping_word_starts_block(word, following_text, text_can_be_wrapped_away(self.context)) {
+      if utils::wrapping_word_starts_block(word, following_text, text_can_be_wrapped_away(self.context))
+        || starts_python_markdown_block_at_line_start(word, self.context)
+      {
         return space(self.context.arena);
       }
       if self.after_maintained_newline {
@@ -1616,7 +1621,9 @@ fn gen_str<'a>(text: &'a str, text_start: Option<usize>, context: &mut Context<'
         Some(start) => self.context.text_from(start + next_word_start, start + self.text.len()),
         None => line_text,
       };
-      if utils::wrapping_word_starts_block(line_text, following_text, text_can_be_wrapped_away(self.context)) {
+      if utils::wrapping_word_starts_block(line_text, following_text, text_can_be_wrapped_away(self.context))
+        || starts_python_markdown_block_at_line_start(line_text, self.context)
+      {
         // the text would start a block of its own at the start of a line, so
         // it has to be kept off one
         return space(self.context.arena);
@@ -2339,6 +2346,26 @@ fn gen_footnote_definition<'a>(
       .into_bump_str(),
   );
   items.extend(with_indent_times(gen_nodes(footnote_definition.children, context), 4));
+  items
+}
+
+fn gen_python_markdown_block<'a>(block: &PythonMarkdownBlock<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
+  let mut items = gen_text_with_tabs(context.arena, block.header);
+  let Some(first) = block.children.first() else {
+    return items;
+  };
+  let mut content = PrintItems::new(context.arena);
+  content.push_signal(Signal::NewLine);
+  // the content may start right beneath the header or after a blank line,
+  // which reads the same
+  if context.has_leading_blankline(first.span().start) {
+    content.push_signal(Signal::NewLine);
+  }
+  // the content is laid out at the width its indentation leaves
+  context.indent_level += 4;
+  content.extend(gen_nodes(block.children, context));
+  context.indent_level -= 4;
+  items.extend(with_indent_times(content, 4));
   items
 }
 
@@ -3624,6 +3651,13 @@ fn starts_block_at_line_start(node: &Node, context: &Context) -> bool {
   let span = node.span();
   let following_text = context.text_from(span.start, span.end);
   node.starts_block_at_line_start(following_text, text_can_be_wrapped_away(context))
+    || matches!(node, Node::Text(text) if starts_python_markdown_block_at_line_start(text.text, context))
+}
+
+/// Whether the text would start one of Python-Markdown's blocks (ex. `!!! note`)
+/// if it were moved to the start of a line, where those blocks are read.
+fn starts_python_markdown_block_at_line_start(text: &str, context: &Context) -> bool {
+  context.configuration.python_markdown_blocks && starts_python_markdown_block(text)
 }
 
 /// Whether the text after a word can be written on the line below it, which is

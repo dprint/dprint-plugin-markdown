@@ -1,0 +1,153 @@
+-- file.markdown --
+~~ pythonMarkdown.blocks: true ~~
+== should format the content of an admonition ==
+```yaml
+foo:     ""
+```
+
+!!! note
+
+    ```format
+    foo:     ""
+    ```
+
+[expect]
+```yaml
+foo:     ""
+```
+
+!!! note
+
+    ```format
+    foo:     ""_formatted_76
+    ```
+
+== should keep content written right beneath the header there ==
+!!! note "Backup"
+    The archive keeps   three copies.
+
+    ```format
+    retain:     3
+    ```
+
+[expect]
+!!! note "Backup"
+    The archive keeps three copies.
+
+    ```format
+    retain:     3_formatted_76
+    ```
+
+== should end the block at the first line that isn't indented ==
+!!! note
+    inside
+outside
+
+[expect]
+!!! note
+    inside
+
+outside
+
+== should split a paragraph at a header, as Python-Markdown does ==
+text
+!!! note
+    inside
+
+[expect]
+text
+
+!!! note
+    inside
+
+== should keep a header with nothing beneath it ==
+!!! note
+
+text
+
+[expect]
+!!! note
+
+text
+
+== should nest blocks ==
+!!! note
+    !!! tip
+        inside
+
+        ```format
+        a
+        ```
+
+    after
+
+[expect]
+!!! note
+    !!! tip
+        inside
+
+        ```format
+        a_formatted_72
+        ```
+
+    after
+
+== should read blocks within a list item ==
+- item
+
+  !!! note
+      inside
+
+[expect]
+- item
+
+  !!! note
+      inside
+
+== should keep an indented code block within the content ==
+!!! note
+    text
+
+        code
+
+[expect]
+!!! note
+    text
+
+        code
+
+== should not read text that only looks like a header ==
+!!! Wow!
+    text
+
+!!!
+
+!!!note"title"
+
+[expect]
+!!! Wow!
+text
+
+!!!
+
+!!!note"title"
+
+== should read headers written in each way Python-Markdown allows ==
+!!!note
+    a
+
+!!! note "Title"
+    b
+
+!!! note tip
+    c
+
+[expect]
+!!!note
+    a
+
+!!! note "Title"
+    b
+
+!!! note tip
+    c

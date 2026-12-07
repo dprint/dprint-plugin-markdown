@@ -10,11 +10,13 @@ use dprint_core::formatting::ArenaPool;
 use super::configuration::Configuration;
 use super::format_text::format_text;
 use super::format_text::format_text_inner;
+use super::format_text::parse_options;
 use super::format_text::strip_bom;
 use super::format_text::FormatError;
 use super::generation::is_ignore_comment;
 use super::generation::strip_metadata_header;
 use super::parser::Node;
+use super::parser::ParseOptions;
 use super::parser::Ranged;
 use super::parser::SourceFile;
 use super::parser::WHITESPACE;
@@ -59,7 +61,7 @@ pub fn format_text_range(
   // the blocks are read in an arena of their own, since they're held while
   // the levels are formatted in arenas of theirs
   let bump = Bump::new();
-  let Ok(source_file) = crate::parser::parse(body, &bump) else {
+  let Ok(source_file) = crate::parser::parse(body, &bump, parse_options(config)) else {
     return format_text(file_text, config, arena_pool, format_code_block_text);
   };
   let levels = match find_levels(&source_file, &range) {
@@ -81,7 +83,7 @@ pub fn format_text_range(
       &mut format_code_block_text,
     )?
     .expect("an ignored file should have been handled");
-    match find_replacement(&levels[..=depth], body, &formatted) {
+    match find_replacement(&levels[..=depth], body, &formatted, parse_options(config)) {
       Some((replaced_depth, replacement)) if replaced_depth == depth => break replacement,
       Some((replaced_depth, _)) => depth = replaced_depth,
       None => return format_text(file_text, config, arena_pool, format_code_block_text),
@@ -178,9 +180,14 @@ fn find_levels<'a, 'b>(source_file: &'b SourceFile<'a>, range: &Range<usize>) ->
 /// Finds the text to replace in the original and the formatted text to
 /// replace it with, starting with the innermost level and moving out towards
 /// the file, along with the depth of the level it's made at.
-fn find_replacement(levels: &[Level], text: &str, formatted_text: &str) -> Option<(usize, Replacement)> {
+fn find_replacement(
+  levels: &[Level],
+  text: &str,
+  formatted_text: &str,
+  options: ParseOptions,
+) -> Option<(usize, Replacement)> {
   let bump = Bump::new();
-  let formatted_file = crate::parser::parse(formatted_text, &bump).ok()?;
+  let formatted_file = crate::parser::parse(formatted_text, &bump, options).ok()?;
   let mut formatted_levels = Vec::with_capacity(levels.len());
   let mut formatted_members = formatted_file.children.iter().collect::<Vec<_>>();
   for level in levels {
@@ -223,14 +230,29 @@ fn find_replacement(levels: &[Level], text: &str, formatted_text: &str) -> Optio
         original,
         text: with_file_new_lines(&formatted_text[formatted_range.clone()], text).into_owned(),
       };
-      reads_back(levels, depth, text, &replacement, &formatted_text[formatted_range]).then_some((depth, replacement))
+      reads_back(
+        levels,
+        depth,
+        text,
+        &replacement,
+        &formatted_text[formatted_range],
+        options,
+      )
+      .then_some((depth, replacement))
     })
 }
 
 /// Whether the text with the replacement made holds the same blocks as before
 /// along the path down to the level, with the replaced ones written as they
 /// were formatted and the others written as they were.
-fn reads_back(levels: &[Level], depth: usize, text: &str, replacement: &Replacement, formatted: &str) -> bool {
+fn reads_back(
+  levels: &[Level],
+  depth: usize,
+  text: &str,
+  replacement: &Replacement,
+  formatted: &str,
+  options: ParseOptions,
+) -> bool {
   let result = format!(
     "{}{}{}",
     &text[..replacement.original.start],
@@ -238,7 +260,7 @@ fn reads_back(levels: &[Level], depth: usize, text: &str, replacement: &Replacem
     &text[replacement.original.end..]
   );
   let bump = Bump::new();
-  let Ok(source_file) = crate::parser::parse(&result, &bump) else {
+  let Ok(source_file) = crate::parser::parse(&result, &bump, options) else {
     return false;
   };
   let mut members = source_file.children.iter().collect::<Vec<_>>();

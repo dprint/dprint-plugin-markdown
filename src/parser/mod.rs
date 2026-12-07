@@ -32,6 +32,7 @@ pub use block::is_whole_html_block;
 pub use block::line_start_escape;
 pub use block::starts_block_at_block_start;
 pub use block::starts_block_in_paragraph;
+pub use block::starts_python_markdown_block;
 pub use inline::is_markdown_punctuation;
 pub use source::SPACES;
 pub use source::WHITESPACE;
@@ -60,18 +61,28 @@ impl std::fmt::Display for ParseError {
   }
 }
 
+/// The syntax the parser reads beyond CommonMark and the extensions it always
+/// reads.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ParseOptions {
+  /// Whether to read the blocks of Python-Markdown's extensions that hold
+  /// content indented beneath a header line (ex. an admonition).
+  pub python_markdown_blocks: bool,
+}
+
 /// Parses markdown text into a [`SourceFile`] allocated in the arena.
-pub fn parse<'a>(source: &'a str, bump: &'a Bump) -> Result<SourceFile<'a>, ParseError> {
+pub fn parse<'a>(source: &'a str, bump: &'a Bump, options: ParseOptions) -> Result<SourceFile<'a>, ParseError> {
   let lines = source_lines(source, bump);
   let (metadata, body_start) = parse_metadata_block(source, lines);
 
-  let (link_labels, footnote_labels) = collect_labels(source, &lines[body_start..], bump);
+  let (link_labels, footnote_labels) = collect_labels(source, &lines[body_start..], bump, options);
   let context = InlineContext::new(source, bump, link_labels, footnote_labels, false);
   let parser = BlockParser {
     source,
     context: &context,
     depth: Default::default(),
     too_deep: Default::default(),
+    python_markdown_blocks: options.python_markdown_blocks,
   };
 
   let blocks = parser.parse_blocks(&lines[body_start..]);
@@ -160,7 +171,12 @@ fn parse_metadata_block<'a>(source: &'a str, lines: &[ContentLine<'a>]) -> (Opti
 
 /// Finds the labels the document defines, which decide whether a `[label]` is
 /// a link or a footnote reference rather than plain text.
-fn collect_labels<'a>(source: &'a str, lines: &[ContentLine<'a>], bump: &'a Bump) -> (Labels<'a>, Labels<'a>) {
+fn collect_labels<'a>(
+  source: &'a str,
+  lines: &[ContentLine<'a>],
+  bump: &'a Bump,
+  options: ParseOptions,
+) -> (Labels<'a>, Labels<'a>) {
   // definitions always contain a `]:`, so most documents can skip the pass.
   // memmem rather than `str::contains`, which only has a SIMD path for short
   // needles on x86_64, so is slow in wasm
@@ -176,6 +192,7 @@ fn collect_labels<'a>(source: &'a str, lines: &[ContentLine<'a>], bump: &'a Bump
     context: &context,
     depth: Default::default(),
     too_deep: Default::default(),
+    python_markdown_blocks: options.python_markdown_blocks,
   };
   collect_node_labels(&parser.parse_blocks(lines), &mut link_labels, &mut footnote_labels);
   (Labels::new(link_labels), Labels::new(footnote_labels))
