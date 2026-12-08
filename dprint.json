@@ -1,11 +1,10 @@
 {
   "incremental": true,
   "indentWidth": 2,
-  "exec": {
-    "commands": [{
-      "command": "rustfmt",
-      "exts": "rs"
-    }]
+  "rustfmt": {
+    "max_width": 120,
+    "edition": "2018",
+    "imports_granularity": "item"
   },
   "excludes": [
     "**/node_modules",
@@ -18,6 +17,6 @@
     "npm:@dprint/json@0.23.0",
     "npm:@dprint/markdown@0.22.1",
     "npm:@dprint/toml@0.8.0",
-    "npm:@dprint/exec@0.7.3/plugin.json@704701df449dd7e942a71144773778ac529d68c2e4657bfc236d393b898b9a67"
+    "npm:@dprint/rustfmt@0.7.1"
   ]
 }
