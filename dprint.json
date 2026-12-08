@@ -3,7 +3,6 @@
   "indentWidth": 2,
   "rustfmt": {
     "max_width": 120,
-    "tab_spaces": 2,
     "edition": "2018"
   },
   "excludes": [
