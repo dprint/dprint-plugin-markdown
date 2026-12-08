@@ -3,7 +3,8 @@
   "indentWidth": 2,
   "rustfmt": {
     "max_width": 120,
-    "edition": "2018"
+    "edition": "2018",
+    "imports_granularity": "item"
   },
   "excludes": [
     "**/node_modules",
