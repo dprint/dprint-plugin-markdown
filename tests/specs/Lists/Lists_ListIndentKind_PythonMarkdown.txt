@@ -108,3 +108,25 @@ Term
 - - a
       - b
 - c
+
+!! should keep the indentation within indented code where the item's content isn't padded !!
+-   foo
+
+        code
+          deeper
+
+- bar
+
+      code
+        deeper
+
+[expect]
+- foo
+
+        code
+          deeper
+
+- bar
+
+        code
+          deeper

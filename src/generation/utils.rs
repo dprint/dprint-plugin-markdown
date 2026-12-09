@@ -452,10 +452,18 @@ pub fn unindent(text: &str) -> Cow<'_, str> {
   Cow::Owned(result)
 }
 
-/// Takes up to `max` spaces off the start of each line.
+/// Takes up to `max` spaces off the start of each line, but no more than every
+/// line that isn't blank starts with, so the lines keep their indentation
+/// relative to each other where some of them didn't have that many to give.
 pub fn strip_line_indents(text: &str, max: usize) -> Cow<'_, str> {
-  let indent_of = |line: &str| std::cmp::min(line.len() - line.trim_start_matches(' ').len(), max);
-  if max == 0 || !text.split('\n').any(|line| indent_of(line) > 0) {
+  let indent_of = |line: &str| line.len() - line.trim_start_matches(' ').len();
+  let strip = text
+    .split('\n')
+    .filter(|line| !line.trim().is_empty())
+    .map(indent_of)
+    .min()
+    .map_or(0, |indent| std::cmp::min(indent, max));
+  if strip == 0 {
     return Cow::Borrowed(text);
   }
   let mut result = String::with_capacity(text.len());
@@ -463,7 +471,7 @@ pub fn strip_line_indents(text: &str, max: usize) -> Cow<'_, str> {
     if index > 0 {
       result.push('\n');
     }
-    result.push_str(&line[indent_of(line)..]);
+    result.push_str(&line[std::cmp::min(indent_of(line), strip)..]);
   }
   Cow::Owned(result)
 }

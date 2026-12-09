@@ -10,3 +10,19 @@ Term
 : Definition
 
     Second paragraph.
+
+!! should keep the indentation within indented code where the definition's content isn't padded !!
+Term
+
+:   text
+
+        code
+          deeper
+
+[expect]
+Term
+
+: text
+
+        code
+          deeper
