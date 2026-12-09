@@ -44,18 +44,26 @@ pub struct BlockParser<'a, 'c> {
 
 impl<'a, 'c> BlockParser<'a, 'c> {
   pub fn parse_blocks(&self, lines: &[ContentLine<'a>]) -> BumpVec<'a, Node<'a>> {
+    self.parse_blocks_with_list_indent(lines, 0)
+  }
+
+  fn parse_blocks_with_list_indent(
+    &self,
+    lines: &[ContentLine<'a>],
+    extra_list_indent: usize,
+  ) -> BumpVec<'a, Node<'a>> {
     let depth = self.depth.get() + 1;
     if depth > MAX_NESTING {
       self.too_deep.set(true);
       return BumpVec::new_in(self.context.bump);
     }
     self.depth.set(depth);
-    let nodes = self.parse_blocks_within(lines);
+    let nodes = self.parse_blocks_within(lines, extra_list_indent);
     self.depth.set(depth - 1);
     nodes
   }
 
-  fn parse_blocks_within(&self, lines: &[ContentLine<'a>]) -> BumpVec<'a, Node<'a>> {
+  fn parse_blocks_within(&self, lines: &[ContentLine<'a>], extra_list_indent: usize) -> BumpVec<'a, Node<'a>> {
     let mut nodes = take_nodes();
     let mut index = 0;
     while index < lines.len() {
@@ -63,7 +71,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
         index += 1;
         continue;
       }
-      let end = self.parse_block(lines, index, &mut nodes);
+      let end = self.parse_block(lines, index, &mut nodes, extra_list_indent);
       // every block takes at least the line it starts on, and a block that took
       // none would leave this reading the same line forever
       debug_assert!(end > index, "no block was read at line {}", index);
@@ -73,16 +81,26 @@ impl<'a, 'c> BlockParser<'a, 'c> {
   }
 
   /// Parses the block starting at `index`, returning the line to continue at.
-  fn parse_block(&self, lines: &[ContentLine<'a>], index: usize, nodes: &mut Vec<Node<'a>>) -> usize {
+  fn parse_block(
+    &self,
+    lines: &[ContentLine<'a>],
+    index: usize,
+    nodes: &mut Vec<Node<'a>>,
+    extra_list_indent: usize,
+  ) -> usize {
     let line = lines[index];
 
     // a line the container above took as the lazy continuation of a paragraph
     // can only ever be more of that paragraph
     if line.is_lazy {
-      return self.parse_paragraph(lines, index, nodes);
+      return self.parse_paragraph(lines, index, nodes, extra_list_indent);
     }
     if line.indent_columns() >= CODE_INDENT {
       return self.parse_indented_code(lines, index, nodes);
+    }
+
+    if self.is_python_markdown_list_header(line, extra_list_indent) {
+      return self.parse_python_markdown_block(lines, index, nodes, extra_list_indent);
     }
 
     let rest = line.rest();
@@ -93,7 +111,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
       Some(b'<') if html_block_kind(rest, false).is_some() => self.parse_html_block(lines, index, nodes),
       Some(b'[') if footnote_definition_name(rest).is_some() => self.parse_footnote_definition(lines, index, nodes),
       Some(b'!' | b'?' | b'=') if self.is_python_markdown_block_header(line) => {
-        self.parse_python_markdown_block(lines, index, nodes)
+        self.parse_python_markdown_block(lines, index, nodes, 0)
       }
       Some(_) if is_thematic_break(rest) => {
         nodes.push(
@@ -105,7 +123,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
         index + 1
       }
       Some(_) if list_marker(rest).is_some() => self.parse_list(lines, index, nodes),
-      _ => self.parse_paragraph(lines, index, nodes),
+      _ => self.parse_paragraph(lines, index, nodes, extra_list_indent),
     }
   }
 
@@ -402,15 +420,22 @@ impl<'a, 'c> BlockParser<'a, 'c> {
     let end = last_content;
 
     let (task_marker, content) = split_task_list_marker(content);
-    let mut children = self.parse_blocks(&content);
+    // Python-Markdown uses a four-column list continuation even when the
+    // marker and its following space take up fewer columns in CommonMark.
+    let extra_list_indent = CODE_INDENT.saturating_sub(marker.len + spaces);
+    let mut children = self.parse_blocks_with_list_indent(&content, extra_list_indent);
     give_lines(content);
     remove_indent_beside_marker(&mut children, self.source);
     let (children, sub_lists) = split_trailing_lists(children.into_bump_slice());
+    let uses_python_list_indent = children.iter().any(|child| {
+      matches!(child, Node::PythonMarkdownBlock(block) if extra_list_indent == 0 || block.uses_python_list_indent)
+    });
 
     let item = Item {
       span: Span::new(start_line.start, lines[end - 1].trim_end().end()),
       marker_span,
       marker: task_marker,
+      uses_python_list_indent,
       children,
       sub_lists,
     };
@@ -478,8 +503,15 @@ impl<'a, 'c> BlockParser<'a, 'c> {
   ///
   /// Unlike a container of CommonMark's, the block has no lazy continuation:
   /// Python-Markdown ends it at the first line that isn't indented.
-  fn parse_python_markdown_block(&self, lines: &[ContentLine<'a>], index: usize, nodes: &mut Vec<Node<'a>>) -> usize {
+  fn parse_python_markdown_block(
+    &self,
+    lines: &[ContentLine<'a>],
+    index: usize,
+    nodes: &mut Vec<Node<'a>>,
+    extra_list_indent: usize,
+  ) -> usize {
     let header = lines[index].trimmed().trim_end();
+    let body_indent = CODE_INDENT + extra_list_indent;
 
     let mut content = take_lines();
     let mut end = index + 1;
@@ -487,11 +519,11 @@ impl<'a, 'c> BlockParser<'a, 'c> {
     while end < lines.len() {
       let line = lines[end];
       if line.is_blank() {
-        content.push(line.strip_columns(CODE_INDENT));
+        content.push(line.strip_columns(body_indent));
         end += 1;
         continue;
       }
-      if line.indent_columns() < CODE_INDENT {
+      if line.indent_columns() < body_indent {
         break;
       }
       // a container's lazy line can't be more than the paragraph it continues
@@ -501,7 +533,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
       // beneath it unquoted)
       content.push(ContentLine {
         is_lazy: false,
-        ..line.strip_columns(CODE_INDENT)
+        ..line.strip_columns(body_indent)
       });
       end += 1;
       last_content = end;
@@ -516,6 +548,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
       PythonMarkdownBlock {
         span: Span::new(header.start, lines[end - 1].trim_end().end()),
         header: header.text,
+        uses_python_list_indent: extra_list_indent != 0,
         children: children.into_bump_slice(),
       }
       .into(),
@@ -535,11 +568,24 @@ impl<'a, 'c> BlockParser<'a, 'c> {
       && is_python_markdown_block_header(line.text)
   }
 
+  fn is_python_markdown_list_header(&self, line: ContentLine<'a>, extra_list_indent: usize) -> bool {
+    extra_list_indent != 0
+      && !line.is_lazy
+      && line.indent_columns() == extra_list_indent
+      && self.is_python_markdown_block_header(line.strip_columns(extra_list_indent))
+  }
+
   // ==== paragraphs and what they can turn into ====
 
   /// Gathers the lines of a paragraph, which may end up being a setext
   /// heading, a table or a definition list instead.
-  fn parse_paragraph(&self, lines: &[ContentLine<'a>], index: usize, nodes: &mut Vec<Node<'a>>) -> usize {
+  fn parse_paragraph(
+    &self,
+    lines: &[ContentLine<'a>],
+    index: usize,
+    nodes: &mut Vec<Node<'a>>,
+    extra_list_indent: usize,
+  ) -> usize {
     // the definitions a paragraph begins with are blocks of their own, and the
     // rest of it carries on as the paragraph they were taken from -- so what
     // follows them only starts a block of its own if it could have interrupted
@@ -554,7 +600,9 @@ impl<'a, 'c> BlockParser<'a, 'c> {
       if after_definitions >= lines.len() || lines[after_definitions].is_blank() {
         return after_definitions;
       }
-      if lines[after_definitions].indent_columns() < CODE_INDENT && self.interrupts_paragraph(lines, after_definitions)
+      if self.is_python_markdown_list_header(lines[after_definitions], extra_list_indent)
+        || lines[after_definitions].indent_columns() < CODE_INDENT
+          && self.interrupts_paragraph(lines, after_definitions)
       {
         return after_definitions;
       }
@@ -599,7 +647,9 @@ impl<'a, 'c> BlockParser<'a, 'c> {
           return self.parse_definition_list(lines, end, &lines[content_start..end], nodes);
         }
       }
-      if !line.is_lazy && line.indent_columns() < CODE_INDENT && self.interrupts_paragraph(lines, end) {
+      if self.is_python_markdown_list_header(line, extra_list_indent)
+        || !line.is_lazy && line.indent_columns() < CODE_INDENT && self.interrupts_paragraph(lines, end)
+      {
         break;
       }
 
