@@ -2939,6 +2939,9 @@ fn gen_list<'a>(list: &List<'a>, is_alternate: bool, context: &mut Context<'a>) 
       };
       let marker_width = prefix_text.chars().count() as u32 + 1;
       let indent_increment = match context.configuration.list_indent_kind {
+        // Preserve Python-Markdown's continuation for an item that already
+        // used it for one of its extension blocks, even with CommonMark lists.
+        _ if matches!(child, Node::Item(item) if item.uses_python_list_indent) => std::cmp::max(marker_width, 4),
         crate::configuration::ListIndentKind::CommonMark => marker_width,
         // a list beside the marker starts where the marker leaves the line,
         // so the lines of that list have to line up with it
