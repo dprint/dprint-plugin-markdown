@@ -183,6 +183,11 @@ pub struct ListItemMarker {
   /// How many bullet markers of `char` the line the item begins on holds up to
   /// and including its own, where the line holds nothing else before it.
   pub bullets_beside: u32,
+  /// How many columns past the item's indentation what comes before its
+  /// content is read from where Python-Markdown starts it (see
+  /// [`crate::parser::Item::python_markdown_start`]) is written at, which is
+  /// where CommonMark starts it after a marker wider than that indentation.
+  pub text_indent: u32,
 }
 
 #[allow(clippy::enum_variant_names)]
@@ -326,6 +331,7 @@ impl<'a> Context<'a> {
         char: None,
         lines_up: true,
         bullets_beside: 0,
+        text_indent: 0,
       },
       content_pad: 0,
       content_pad_end: None,

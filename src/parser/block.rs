@@ -49,7 +49,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
 
   /// Parses the blocks of a container's content, where `header_indent` is how
   /// far past the start of the lines Python-Markdown starts the content (see
-  /// [`python_markdown_item_indent`]). Also returns where the content starts
+  /// [`python_markdown_content_column`]). Also returns where the content starts
   /// being read from that column (see [`Item::python_markdown_start`]).
   fn parse_container_blocks(
     &self,
@@ -104,7 +104,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
   ///
   /// `header_indent` is how far past the start of the lines Python-Markdown
   /// starts the content of the container they're in (see
-  /// [`python_markdown_item_indent`]).
+  /// [`python_markdown_content_column`]).
   fn parse_block(
     &self,
     lines: &[ContentLine<'a>],
@@ -408,6 +408,12 @@ impl<'a, 'c> BlockParser<'a, 'c> {
     paragraph.push(content[0]);
     let mut end = index + 1;
     let mut last_content = end;
+    let python_markdown_column = python_markdown_content_column(lines[index].indent_columns(), container_header_indent);
+    // where the item's content is read from, which is before where CommonMark
+    // starts it from a block of Python-Markdown's written where Python-Markdown
+    // starts it on (see below)
+    let mut strip_indent = content_indent;
+    let mut wide_marker_start = None;
     while end < lines.len() {
       let line = lines[end];
       if line.is_blank() {
@@ -416,18 +422,31 @@ impl<'a, 'c> BlockParser<'a, 'c> {
         }
         // a blank line carries the item's indentation as much as any other,
         // and what's left of it is content of whatever block it falls within
-        let line = line.strip_columns(content_indent);
+        let line = line.strip_columns(strip_indent);
         paragraph.push(line);
         content.push(line);
         end += 1;
         continue;
       }
-      if line.indent_columns() >= content_indent {
-        let line = line.strip_columns(content_indent);
+      if line.indent_columns() >= strip_indent {
+        let line = line.strip_columns(strip_indent);
         paragraph.push(line);
         content.push(line);
         end += 1;
         last_content = end;
+        continue;
+      }
+      // a marker five or more columns wide (ex. `100.`) starts the item's
+      // content past where Python-Markdown does, so a block of Python-Markdown's
+      // written where it starts the content is within the item for it, along
+      // with what follows (ex. `    !!! note` beneath `100. item`)
+      if wide_marker_start.is_none()
+        && python_markdown_column < content_indent
+        && lines[end - 1].is_blank()
+        && self.starts_python_markdown_block_at(line, python_markdown_column)
+      {
+        strip_indent = python_markdown_column;
+        wide_marker_start = Some(line.rest_start());
         continue;
       }
       // another item of the list ends this one, no matter what number it
@@ -452,9 +471,9 @@ impl<'a, 'c> BlockParser<'a, 'c> {
     let end = last_content;
 
     let (task_marker, content) = split_task_list_marker(content);
-    let header_indent =
-      python_markdown_item_indent(lines[index].indent_columns(), content_indent, container_header_indent);
+    let header_indent = python_markdown_column.saturating_sub(content_indent);
     let (mut children, python_markdown_start) = self.parse_container_blocks(&content, header_indent);
+    let python_markdown_start = wide_marker_start.or(python_markdown_start);
     let uses_python_markdown_indent = uses_python_markdown_indent(&children, header_indent, python_markdown_start);
     give_lines(content);
     remove_indent_beside_marker(&mut children, self.source);
@@ -929,7 +948,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
 
     // Python-Markdown starts a definition's content four columns past its
     // marker too, the same as a list item's
-    let header_indent = python_markdown_item_indent(lines[index].indent_columns(), content_indent, 0);
+    let header_indent = python_markdown_content_column(lines[index].indent_columns(), 0).saturating_sub(content_indent);
     let (mut definition_children, python_markdown_start) = self.parse_container_blocks(&content, header_indent);
     let uses_python_markdown_indent =
       uses_python_markdown_indent(&definition_children, header_indent, python_markdown_start);
@@ -1896,27 +1915,25 @@ fn split_task_list_marker<'a>(content: Vec<ContentLine<'a>>) -> (Option<TaskList
   (Some(marker), content)
 }
 
-/// How far past the start of a list item's content Python-Markdown starts it
-/// (and a definition's, which it indents the same way), which is four columns
-/// past where Python-Markdown starts the content of the container the list is
-/// in, no matter how wide the item's marker is (ex. `    !!! note` beneath
+/// The column Python-Markdown starts a list item's content at (and a
+/// definition's, which it indents the same way), which is four columns past
+/// where Python-Markdown starts the content of the container the list is in,
+/// no matter how wide the item's marker is (ex. `    !!! note` beneath
 /// `- item` is at the start of the item's content to Python-Markdown, though
 /// it's two columns into it).
 ///
-/// The marker's and the content's indentation are measured from the start of
-/// the container's lines, and `container_indent` is how far past that
+/// The column and the marker's indentation are measured from the start of the
+/// container's lines, and `container_indent` is how far past that
 /// Python-Markdown starts the container's content. A marker indented less than
 /// that isn't one Python-Markdown would read as being within the container, so
-/// it's measured from the start of the lines instead. Content that CommonMark
-/// starts past where Python-Markdown would (ex. after `-    `) has nothing to
-/// add.
-fn python_markdown_item_indent(marker_indent: usize, content_indent: usize, container_indent: usize) -> usize {
+/// it's measured from the start of the lines instead.
+fn python_markdown_content_column(marker_indent: usize, container_indent: usize) -> usize {
   let container_start = if marker_indent >= container_indent {
     container_indent
   } else {
     0
   };
-  (container_start + CODE_INDENT).saturating_sub(content_indent)
+  container_start + CODE_INDENT
 }
 
 /// Whether a block of Python-Markdown's within a list item or definition is

@@ -2950,17 +2950,31 @@ fn gen_list<'a>(list: &List<'a>, is_alternate: bool, context: &mut Context<'a>) 
       ) || matches!(child, Node::Item(item) if item.uses_python_markdown_indent);
       // a list beside the marker starts where the marker leaves the line,
       // so the lines of that list have to line up with it
-      let indent_increment =
-        if uses_python_markdown_indent && !matches!(child, Node::Item(item) if has_list_beside_marker(item, context)) {
-          std::cmp::max(marker_width, 4)
-        } else {
-          marker_width
-        };
+      let is_list_beside_marker = matches!(child, Node::Item(item) if has_list_beside_marker(item, context));
+      // Python-Markdown starts the content of an item with a marker wider than
+      // four columns (ex. `100. `) before CommonMark does, so a block of
+      // Python-Markdown's within it and what follows the block are written
+      // where Python-Markdown starts the content, and what comes before the
+      // block where CommonMark does
+      let text_indent = match child {
+        Node::Item(item) if item.python_markdown_start.is_some() && !is_list_beside_marker => {
+          marker_width.saturating_sub(4)
+        }
+        _ => 0,
+      };
+      let indent_increment = if text_indent > 0 {
+        4
+      } else if uses_python_markdown_indent && !is_list_beside_marker {
+        std::cmp::max(marker_width, 4)
+      } else {
+        marker_width
+      };
       let marker = ListItemMarker {
         // only a bullet marker shares its character with a thematic break
         char: list.start_index.is_none().then(|| prefix_text.chars().next()).flatten(),
-        lines_up: indent_increment == marker_width,
+        lines_up: indent_increment + text_indent == marker_width,
         bullets_beside,
+        text_indent,
       };
       context.indent_level += indent_increment;
       items.push_str(prefix_text);
@@ -2970,7 +2984,9 @@ fn gen_list<'a>(list: &List<'a>, is_alternate: bool, context: &mut Context<'a>) 
       // no width is content all the same
       items.push_signal(Signal::SpaceIfNotTrailing);
       let child_items = context.mark_in_list_item(marker, |context| {
-        context.with_content_pad(indent_increment - marker_width, |context| generate(child, context))
+        context.with_content_pad(indent_increment.saturating_sub(marker_width), |context| {
+          generate(child, context)
+        })
       });
       items.extend(with_indent_times(child_items, indent_increment));
       context.indent_level -= indent_increment;
@@ -3032,9 +3048,13 @@ fn gen_item<'a>(item: &Item<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
     }
   }
 
-  items.extend(context.with_content_pad_end(item.python_markdown_start, |context| {
-    gen_task_list_marker_children(item.children, item.marker.as_ref(), context)
-  }));
+  let text_indent = context.list_item_marker().text_indent;
+  items.extend(
+    context.with_content_pad_end(item.python_markdown_start, |context| match item.python_markdown_start {
+      Some(start) if text_indent > 0 => gen_wide_marker_children(item, start, text_indent, context),
+      _ => gen_task_list_marker_children(item.children, item.marker.as_ref(), context),
+    }),
+  );
 
   if let Some(first_sub_list) = item.sub_lists.first() {
     // an item with nothing of its own has its lists written beside its marker.
@@ -3119,6 +3139,36 @@ fn gen_definition<'a>(definition: &DefinitionListDefinition<'a>, context: &mut C
   items.extend(with_indent_times(content, indent_increment));
   context.indent_level -= indent_increment;
 
+  items
+}
+
+/// Generates the children of an item with a marker wider than the four
+/// columns Python-Markdown starts its content at, where the children from
+/// `start` on are read from that column: they're written there, and the ones
+/// before them `text_indent` columns further over, where CommonMark starts the
+/// content.
+fn gen_wide_marker_children<'a>(
+  item: &Item<'a>,
+  start: usize,
+  text_indent: u32,
+  context: &mut Context<'a>,
+) -> PrintItems<'a> {
+  let split = item
+    .children
+    .iter()
+    .position(|child| child.span().start >= start)
+    .unwrap_or(item.children.len());
+  let (text, rest) = item.children.split_at(split);
+  let mut items = with_indent_times(
+    gen_task_list_marker_children(text, item.marker.as_ref(), context),
+    text_indent,
+  );
+  if let Some(first) = rest.first() {
+    if !text.is_empty() {
+      items.extend(get_blank_lines(context.arena, get_blank_lines_above(first, 0, context)));
+    }
+    items.extend(gen_nodes(rest, context));
+  }
   items
 }
 
