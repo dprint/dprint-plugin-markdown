@@ -111,10 +111,10 @@
 [expect]
 - a
 
-  !!! note
-      inside
+    !!! note
+        inside
 
-  text
+    text
 
 == should read what follows a block indented as Python-Markdown indents an item's content as it reads it ==
 - a
@@ -139,22 +139,22 @@
 [expect]
 - a
 
-  !!! note
-      inside
+    !!! note
+        inside
 
-  text
+    text
 
-  more
+    more
 
-  ```
-  code
-  ```
+    ```
+    code
+    ```
 
-  - b
+    - b
 
-  # heading
+    # heading
 
-  > quote
+    > quote
 
 == should read a block where Python-Markdown starts the content of an item with an indented marker ==
  - a
@@ -169,8 +169,8 @@
 [expect]
 - a
 
-  !!! note
-      inside
+    !!! note
+        inside
 
 - b
 
@@ -195,16 +195,16 @@
 [expect]
 - a
 
-  !!! note
-      x
+    !!! note
+        x
 
-  ---
+    ---
 
-  ```
-  code
-  ```
+    ```
+    code
+    ```
 
-    <div>
+      <div>
       hi
       </div>
 
@@ -221,5 +221,5 @@ term
 
 : Text.
 
-  !!! note
-      inside
+    !!! note
+        inside

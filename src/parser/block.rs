@@ -455,6 +455,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
     let header_indent =
       python_markdown_item_indent(lines[index].indent_columns(), content_indent, container_header_indent);
     let (mut children, python_markdown_start) = self.parse_container_blocks(&content, header_indent);
+    let uses_python_markdown_indent = uses_python_markdown_indent(&children, header_indent, python_markdown_start);
     give_lines(content);
     remove_indent_beside_marker(&mut children, self.source);
     let (children, sub_lists) = split_trailing_lists(children.into_bump_slice());
@@ -466,6 +467,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
       children,
       sub_lists,
       python_markdown_start,
+      uses_python_markdown_indent,
     };
     (item, end)
   }
@@ -929,6 +931,8 @@ impl<'a, 'c> BlockParser<'a, 'c> {
     // marker too, the same as a list item's
     let header_indent = python_markdown_item_indent(lines[index].indent_columns(), content_indent, 0);
     let (mut definition_children, python_markdown_start) = self.parse_container_blocks(&content, header_indent);
+    let uses_python_markdown_indent =
+      uses_python_markdown_indent(&definition_children, header_indent, python_markdown_start);
     give_lines(content);
     remove_indent_beside_marker(&mut definition_children, self.source);
     children.push(
@@ -936,6 +940,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
         span: Span::new(start_line.start, lines[end - 1].trim_end().end()),
         children: definition_children.into_bump_slice(),
         python_markdown_start,
+        uses_python_markdown_indent,
       }
       .into(),
     );
@@ -1912,6 +1917,22 @@ fn python_markdown_item_indent(marker_indent: usize, content_indent: usize, cont
     0
   };
   (container_start + CODE_INDENT).saturating_sub(content_indent)
+}
+
+/// Whether a block of Python-Markdown's within a list item or definition is
+/// written at the column Python-Markdown starts its content at: either it
+/// starts the content being read from that column, or CommonMark starts the
+/// content there already (ex. after `-   `).
+fn uses_python_markdown_indent(
+  children: &[Node<'_>],
+  header_indent: usize,
+  python_markdown_start: Option<usize>,
+) -> bool {
+  python_markdown_start.is_some()
+    || header_indent == 0
+      && children
+        .iter()
+        .any(|child| matches!(child, Node::PythonMarkdownBlock(_)))
 }
 
 /// A container's first child is written out beside its marker (ex. `- ` or

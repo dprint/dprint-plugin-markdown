@@ -117,11 +117,11 @@ text
 [expect]
 - item
 
-  !!! note
+    !!! note
 
-      inside
+        inside
 
-      x !!! not a header
+        x !!! not a header
 
 == should keep an indented code block within the content ==
 !!! note
@@ -236,3 +236,66 @@ content
 [expect]
 > !!! note
 >     content
+
+== should preserve a four-space-indented admonition within a list item ==
+- alpha
+
+- beta
+
+    !!! note
+
+        one   two
+
+- gamma
+
+[expect]
+- alpha
+
+- beta
+
+    !!! note
+
+        one two
+
+- gamma
+
+== should not read a four-space header immediately below an ordered list paragraph, as Python-Markdown doesn't ==
+1. item
+    !!! tip
+        one   two
+
+    following text
+
+[expect]
+1. item !!! tip
+   one two
+
+   following text
+
+== should preserve four-column list indentation when the marker padding is normalized ==
+-   item
+
+    !!! note
+        one   two
+
+[expect]
+- item
+
+    !!! note
+        one two
+
+== should not recognize a header inside a fenced code block within a list ==
+- item
+
+  ```text
+    !!! note
+        one   two
+  ```
+
+[expect]
+- item
+
+  ```text
+  !!! note
+      one   two
+  ```

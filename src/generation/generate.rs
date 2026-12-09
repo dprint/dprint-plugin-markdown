@@ -2941,17 +2941,21 @@ fn gen_list<'a>(list: &List<'a>, is_alternate: bool, context: &mut Context<'a>) 
         buffer.write_char(list_char)
       };
       let marker_width = prefix_text.chars().count() as u32 + 1;
-      let indent_increment = match context.configuration.list_indent_kind {
-        crate::configuration::ListIndentKind::CommonMark => marker_width,
-        // a list beside the marker starts where the marker leaves the line,
-        // so the lines of that list have to line up with it
+      // an item holding a block of Python-Markdown's written where
+      // Python-Markdown starts the item's content is kept indented that way,
+      // or Python-Markdown would no longer read the block as within the item
+      let uses_python_markdown_indent = matches!(
+        context.configuration.list_indent_kind,
         crate::configuration::ListIndentKind::PythonMarkdown
-          if matches!(child, Node::Item(item) if has_list_beside_marker(item, context)) =>
-        {
+      ) || matches!(child, Node::Item(item) if item.uses_python_markdown_indent);
+      // a list beside the marker starts where the marker leaves the line,
+      // so the lines of that list have to line up with it
+      let indent_increment =
+        if uses_python_markdown_indent && !matches!(child, Node::Item(item) if has_list_beside_marker(item, context)) {
+          std::cmp::max(marker_width, 4)
+        } else {
           marker_width
-        }
-        crate::configuration::ListIndentKind::PythonMarkdown => std::cmp::max(marker_width, 4),
-      };
+        };
       let marker = ListItemMarker {
         // only a bullet marker shares its character with a thematic break
         char: list.start_index.is_none().then(|| prefix_text.chars().next()).flatten(),
@@ -3095,9 +3099,12 @@ fn gen_term<'a>(title: &DefinitionListTitle<'a>, context: &mut Context<'a>) -> P
 
 fn gen_definition<'a>(definition: &DefinitionListDefinition<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
   let mut items = PrintItems::new(context.arena);
+  // a definition holding a block of Python-Markdown's written where
+  // Python-Markdown starts its content is kept indented that way, the same as
+  // a list item
   let indent_increment = match context.configuration.list_indent_kind {
-    crate::configuration::ListIndentKind::CommonMark => 2,
-    crate::configuration::ListIndentKind::PythonMarkdown => 4,
+    crate::configuration::ListIndentKind::CommonMark if !definition.uses_python_markdown_indent => 2,
+    _ => 4,
   };
 
   context.indent_level += indent_increment;
