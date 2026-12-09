@@ -269,6 +269,11 @@ pub struct Item<'a> {
   /// `- item`). The content from there on has had those extra columns taken
   /// off it already.
   pub python_markdown_start: Option<usize>,
+  /// Whether a block of Python-Markdown's within the item is written at the
+  /// column Python-Markdown starts the item's content at, which the formatter
+  /// keeps the item's content at even where it otherwise indents list items as
+  /// CommonMark does, so Python-Markdown still reads the block as within it.
+  pub uses_python_markdown_indent: bool,
 }
 
 pub struct TaskListMarker {
@@ -296,6 +301,10 @@ pub struct DefinitionListDefinition<'a> {
   /// Where the definition's content starts being read from the column
   /// Python-Markdown starts it at (see [`Item::python_markdown_start`]).
   pub python_markdown_start: Option<usize>,
+  /// Whether a block of Python-Markdown's within the definition is written at
+  /// the column Python-Markdown starts its content at (see
+  /// [`Item::uses_python_markdown_indent`]).
+  pub uses_python_markdown_indent: bool,
 }
 
 /// Inline code.
