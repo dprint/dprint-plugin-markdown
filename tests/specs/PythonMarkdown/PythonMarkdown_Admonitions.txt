@@ -104,6 +104,25 @@ text
   !!! note
       inside
 
+== should read a block indented as Python-Markdown indents an item's content ==
+- item
+
+    !!! note
+
+        inside
+
+        x
+          !!! not a header
+
+[expect]
+- item
+
+  !!! note
+
+      inside
+
+      x !!! not a header
+
 == should keep an indented code block within the content ==
 !!! note
     text
