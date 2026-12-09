@@ -1,0 +1,225 @@
+-- file.markdown --
+~~ pythonMarkdown.blocks: true ~~
+== should keep a block at a nested item's content within that item ==
+- a
+  - b
+
+    !!! note
+        c
+
+[expect]
+- a
+  - b
+
+    !!! note
+        c
+
+== should not change the code in a fenced code block within an item ==
+- a
+
+  ```
+   !!! note
+     y
+  ```
+
+1. a
+
+    ```text
+    !!! note
+        body
+    ```
+
+[expect]
+- a
+
+  ```
+  !!! note
+    y
+  ```
+
+1. a
+
+   ```text
+   !!! note
+       body
+   ```
+
+== should not change the text of a pre element within an item ==
+- a
+
+  <pre>
+   !!! note
+     y
+  </pre>
+
+[expect]
+- a
+
+  <pre>
+   !!! note
+     y
+  </pre>
+
+== should keep a lazy line of a block quote within an item in the quote ==
+- a
+
+  > b
+   !!! note
+       c
+
+[expect]
+- a
+
+  > b !!! note
+  > c
+
+== should not split an item's paragraph at an indented header ==
+- text
+    !!! note
+        body
+
+[expect]
+- text !!! note
+  body
+
+== should not read a header at an indentation Python-Markdown doesn't ==
+- a
+
+     !!! note
+
+1. a
+
+     !!! note
+
+[expect]
+- a
+
+  \!!! note
+
+1. a
+
+   \!!! note
+
+== should read a line indented less than a block's content beneath it as a paragraph ==
+- a
+
+    !!! note
+        inside
+
+      text
+
+[expect]
+- a
+
+  !!! note
+      inside
+
+  text
+
+== should read what follows a block indented as Python-Markdown indents an item's content as it reads it ==
+- a
+
+    !!! note
+        inside
+
+      text
+
+      more
+
+      ```
+      code
+      ```
+
+      - b
+
+      # heading
+
+      > quote
+
+[expect]
+- a
+
+  !!! note
+      inside
+
+  text
+
+  more
+
+  ```
+  code
+  ```
+
+  - b
+
+  # heading
+
+  > quote
+
+== should read a block where Python-Markdown starts the content of an item with an indented marker ==
+ - a
+
+    !!! note
+        inside
+
+ - b
+
+     !!! note
+
+[expect]
+- a
+
+  !!! note
+      inside
+
+- b
+
+  \!!! note
+
+== should read a thematic break, tilde fence or html block after such a block ==
+- a
+
+    !!! note
+        x
+
+      ***
+
+      ~~~
+      code
+      ~~~
+
+      <div>
+      hi
+      </div>
+
+[expect]
+- a
+
+  !!! note
+      x
+
+  ---
+
+  ```
+  code
+  ```
+
+    <div>
+      hi
+      </div>
+
+== should read a block indented as Python-Markdown indents a definition's content ==
+term
+
+: Text.
+
+    !!! note
+        inside
+
+[expect]
+term
+
+: Text.
+
+  !!! note
+      inside
