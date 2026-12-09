@@ -44,63 +44,83 @@ pub struct BlockParser<'a, 'c> {
 
 impl<'a, 'c> BlockParser<'a, 'c> {
   pub fn parse_blocks(&self, lines: &[ContentLine<'a>]) -> BumpVec<'a, Node<'a>> {
-    self.parse_blocks_with_list_indent(lines, 0)
+    self.parse_container_blocks(lines, 0).0
   }
 
-  fn parse_blocks_with_list_indent(
+  /// Parses the blocks of a container's content, where `header_indent` is how
+  /// far past the start of the lines Python-Markdown starts the content (see
+  /// [`python_markdown_item_indent`]). Also returns where the content starts
+  /// being read from that column (see [`Item::python_markdown_start`]).
+  fn parse_container_blocks(
     &self,
     lines: &[ContentLine<'a>],
-    extra_list_indent: usize,
-  ) -> BumpVec<'a, Node<'a>> {
+    header_indent: usize,
+  ) -> (BumpVec<'a, Node<'a>>, Option<usize>) {
     let depth = self.depth.get() + 1;
     if depth > MAX_NESTING {
       self.too_deep.set(true);
-      return BumpVec::new_in(self.context.bump);
+      return (BumpVec::new_in(self.context.bump), None);
     }
     self.depth.set(depth);
-    let nodes = self.parse_blocks_within(lines, extra_list_indent);
+    let mut nodes = take_nodes();
+    let python_markdown_start = self.parse_blocks_into(lines, header_indent, &mut nodes);
     self.depth.set(depth - 1);
-    nodes
+    (finish_nodes(nodes, self.context.bump), python_markdown_start)
   }
 
-  fn parse_blocks_within(&self, lines: &[ContentLine<'a>], extra_list_indent: usize) -> BumpVec<'a, Node<'a>> {
-    let mut nodes = take_nodes();
+  fn parse_blocks_into(
+    &self,
+    lines: &[ContentLine<'a>],
+    header_indent: usize,
+    nodes: &mut Vec<Node<'a>>,
+  ) -> Option<usize> {
     let mut index = 0;
     while index < lines.len() {
       if lines[index].is_blank() {
         index += 1;
         continue;
       }
-      let end = self.parse_block(lines, index, &mut nodes, extra_list_indent);
+      // a block of Python-Markdown's written where Python-Markdown starts a
+      // list item's or definition's content shows the rest of it is written
+      // that way, so the rest is read from there on (ex. `      text` beneath
+      // `    !!! note` within `- item` is a paragraph rather than code)
+      if header_indent > 0 && self.starts_python_markdown_block_at(lines[index], header_indent) {
+        let mut shifted = take_lines();
+        shifted.extend(lines[index..].iter().map(|line| line.strip_columns(header_indent)));
+        self.parse_blocks_into(&shifted, 0, nodes);
+        give_lines(shifted);
+        return Some(lines[index].rest_start());
+      }
+      let end = self.parse_block(lines, index, header_indent, nodes);
       // every block takes at least the line it starts on, and a block that took
       // none would leave this reading the same line forever
       debug_assert!(end > index, "no block was read at line {}", index);
       index = end.max(index + 1);
     }
-    finish_nodes(nodes, self.context.bump)
+    None
   }
 
   /// Parses the block starting at `index`, returning the line to continue at.
+  ///
+  /// `header_indent` is how far past the start of the lines Python-Markdown
+  /// starts the content of the container they're in (see
+  /// [`python_markdown_item_indent`]).
   fn parse_block(
     &self,
     lines: &[ContentLine<'a>],
     index: usize,
+    header_indent: usize,
     nodes: &mut Vec<Node<'a>>,
-    extra_list_indent: usize,
   ) -> usize {
     let line = lines[index];
 
     // a line the container above took as the lazy continuation of a paragraph
     // can only ever be more of that paragraph
     if line.is_lazy {
-      return self.parse_paragraph(lines, index, nodes, extra_list_indent);
+      return self.parse_paragraph(lines, index, nodes);
     }
     if line.indent_columns() >= CODE_INDENT {
       return self.parse_indented_code(lines, index, nodes);
-    }
-
-    if self.is_python_markdown_list_header(line, extra_list_indent) {
-      return self.parse_python_markdown_block(lines, index, nodes, extra_list_indent);
     }
 
     let rest = line.rest();
@@ -111,7 +131,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
       Some(b'<') if html_block_kind(rest, false).is_some() => self.parse_html_block(lines, index, nodes),
       Some(b'[') if footnote_definition_name(rest).is_some() => self.parse_footnote_definition(lines, index, nodes),
       Some(b'!' | b'?' | b'=') if self.is_python_markdown_block_header(line) => {
-        self.parse_python_markdown_block(lines, index, nodes, 0)
+        self.parse_python_markdown_block(lines, index, nodes)
       }
       Some(_) if is_thematic_break(rest) => {
         nodes.push(
@@ -122,8 +142,8 @@ impl<'a, 'c> BlockParser<'a, 'c> {
         );
         index + 1
       }
-      Some(_) if list_marker(rest).is_some() => self.parse_list(lines, index, nodes),
-      _ => self.parse_paragraph(lines, index, nodes, extra_list_indent),
+      Some(_) if list_marker(rest).is_some() => self.parse_list(lines, index, header_indent, nodes),
+      _ => self.parse_paragraph(lines, index, nodes),
     }
   }
 
@@ -306,7 +326,13 @@ impl<'a, 'c> BlockParser<'a, 'c> {
     end
   }
 
-  fn parse_list(&self, lines: &[ContentLine<'a>], index: usize, nodes: &mut Vec<Node<'a>>) -> usize {
+  fn parse_list(
+    &self,
+    lines: &[ContentLine<'a>],
+    index: usize,
+    header_indent: usize,
+    nodes: &mut Vec<Node<'a>>,
+  ) -> usize {
     let first = list_marker(lines[index].rest()).unwrap();
     let mut items = take_nodes();
     let mut end = index;
@@ -330,7 +356,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
       if marker.char != first.char || marker.is_ordered != first.is_ordered {
         break;
       }
-      let (item, next) = self.parse_item(lines, end, &marker);
+      let (item, next) = self.parse_item(lines, end, &marker, header_indent);
       items.push(item.into());
       end = next;
     }
@@ -350,7 +376,13 @@ impl<'a, 'c> BlockParser<'a, 'c> {
     end
   }
 
-  fn parse_item(&self, lines: &[ContentLine<'a>], index: usize, marker: &ListMarker) -> (Item<'a>, usize) {
+  fn parse_item(
+    &self,
+    lines: &[ContentLine<'a>],
+    index: usize,
+    marker: &ListMarker,
+    container_header_indent: usize,
+  ) -> (Item<'a>, usize) {
     let start_line = lines[index].trimmed();
     let marker_span = Span::new(start_line.start, start_line.start + marker.len);
     let after_marker = start_line.strip_bytes(marker.len);
@@ -420,24 +452,20 @@ impl<'a, 'c> BlockParser<'a, 'c> {
     let end = last_content;
 
     let (task_marker, content) = split_task_list_marker(content);
-    // Python-Markdown uses a four-column list continuation even when the
-    // marker and its following space take up fewer columns in CommonMark.
-    let extra_list_indent = CODE_INDENT.saturating_sub(marker.len + spaces);
-    let mut children = self.parse_blocks_with_list_indent(&content, extra_list_indent);
+    let header_indent =
+      python_markdown_item_indent(lines[index].indent_columns(), content_indent, container_header_indent);
+    let (mut children, python_markdown_start) = self.parse_container_blocks(&content, header_indent);
     give_lines(content);
     remove_indent_beside_marker(&mut children, self.source);
     let (children, sub_lists) = split_trailing_lists(children.into_bump_slice());
-    let uses_python_list_indent = children.iter().any(|child| {
-      matches!(child, Node::PythonMarkdownBlock(block) if extra_list_indent == 0 || block.uses_python_list_indent)
-    });
 
     let item = Item {
       span: Span::new(start_line.start, lines[end - 1].trim_end().end()),
       marker_span,
       marker: task_marker,
-      uses_python_list_indent,
       children,
       sub_lists,
+      python_markdown_start,
     };
     (item, end)
   }
@@ -503,15 +531,8 @@ impl<'a, 'c> BlockParser<'a, 'c> {
   ///
   /// Unlike a container of CommonMark's, the block has no lazy continuation:
   /// Python-Markdown ends it at the first line that isn't indented.
-  fn parse_python_markdown_block(
-    &self,
-    lines: &[ContentLine<'a>],
-    index: usize,
-    nodes: &mut Vec<Node<'a>>,
-    extra_list_indent: usize,
-  ) -> usize {
+  fn parse_python_markdown_block(&self, lines: &[ContentLine<'a>], index: usize, nodes: &mut Vec<Node<'a>>) -> usize {
     let header = lines[index].trimmed().trim_end();
-    let body_indent = CODE_INDENT + extra_list_indent;
 
     let mut content = take_lines();
     let mut end = index + 1;
@@ -519,11 +540,11 @@ impl<'a, 'c> BlockParser<'a, 'c> {
     while end < lines.len() {
       let line = lines[end];
       if line.is_blank() {
-        content.push(line.strip_columns(body_indent));
+        content.push(line.strip_columns(CODE_INDENT));
         end += 1;
         continue;
       }
-      if line.indent_columns() < body_indent {
+      if line.indent_columns() < CODE_INDENT {
         break;
       }
       // a container's lazy line can't be more than the paragraph it continues
@@ -533,7 +554,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
       // beneath it unquoted)
       content.push(ContentLine {
         is_lazy: false,
-        ..line.strip_columns(body_indent)
+        ..line.strip_columns(CODE_INDENT)
       });
       end += 1;
       last_content = end;
@@ -548,7 +569,6 @@ impl<'a, 'c> BlockParser<'a, 'c> {
       PythonMarkdownBlock {
         span: Span::new(header.start, lines[end - 1].trim_end().end()),
         header: header.text,
-        uses_python_list_indent: extra_list_indent != 0,
         children: children.into_bump_slice(),
       }
       .into(),
@@ -568,24 +588,22 @@ impl<'a, 'c> BlockParser<'a, 'c> {
       && is_python_markdown_block_header(line.text)
   }
 
-  fn is_python_markdown_list_header(&self, line: ContentLine<'a>, extra_list_indent: usize) -> bool {
-    extra_list_indent != 0
+  /// Whether a block of one of Python-Markdown's extensions starts on the
+  /// line with its header indented by exactly `indent` columns, which is where
+  /// Python-Markdown starts the content of the list item or definition the
+  /// line is in.
+  fn starts_python_markdown_block_at(&self, line: ContentLine<'a>, indent: usize) -> bool {
+    self.python_markdown_blocks
       && !line.is_lazy
-      && line.indent_columns() == extra_list_indent
-      && self.is_python_markdown_block_header(line.strip_columns(extra_list_indent))
+      && line.indent_columns() == indent
+      && is_python_markdown_block_header(line.rest())
   }
 
   // ==== paragraphs and what they can turn into ====
 
   /// Gathers the lines of a paragraph, which may end up being a setext
   /// heading, a table or a definition list instead.
-  fn parse_paragraph(
-    &self,
-    lines: &[ContentLine<'a>],
-    index: usize,
-    nodes: &mut Vec<Node<'a>>,
-    extra_list_indent: usize,
-  ) -> usize {
+  fn parse_paragraph(&self, lines: &[ContentLine<'a>], index: usize, nodes: &mut Vec<Node<'a>>) -> usize {
     // the definitions a paragraph begins with are blocks of their own, and the
     // rest of it carries on as the paragraph they were taken from -- so what
     // follows them only starts a block of its own if it could have interrupted
@@ -600,9 +618,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
       if after_definitions >= lines.len() || lines[after_definitions].is_blank() {
         return after_definitions;
       }
-      if self.is_python_markdown_list_header(lines[after_definitions], extra_list_indent)
-        || lines[after_definitions].indent_columns() < CODE_INDENT
-          && self.interrupts_paragraph(lines, after_definitions)
+      if lines[after_definitions].indent_columns() < CODE_INDENT && self.interrupts_paragraph(lines, after_definitions)
       {
         return after_definitions;
       }
@@ -647,9 +663,7 @@ impl<'a, 'c> BlockParser<'a, 'c> {
           return self.parse_definition_list(lines, end, &lines[content_start..end], nodes);
         }
       }
-      if self.is_python_markdown_list_header(line, extra_list_indent)
-        || !line.is_lazy && line.indent_columns() < CODE_INDENT && self.interrupts_paragraph(lines, end)
-      {
+      if !line.is_lazy && line.indent_columns() < CODE_INDENT && self.interrupts_paragraph(lines, end) {
         break;
       }
 
@@ -911,13 +925,17 @@ impl<'a, 'c> BlockParser<'a, 'c> {
     content.truncate(content.len() - (end - last_content));
     let end = last_content;
 
-    let mut definition_children = self.parse_blocks(&content);
+    // Python-Markdown starts a definition's content four columns past its
+    // marker too, the same as a list item's
+    let header_indent = python_markdown_item_indent(lines[index].indent_columns(), content_indent, 0);
+    let (mut definition_children, python_markdown_start) = self.parse_container_blocks(&content, header_indent);
     give_lines(content);
     remove_indent_beside_marker(&mut definition_children, self.source);
     children.push(
       DefinitionListDefinition {
         span: Span::new(start_line.start, lines[end - 1].trim_end().end()),
         children: definition_children.into_bump_slice(),
+        python_markdown_start,
       }
       .into(),
     );
@@ -1871,6 +1889,29 @@ fn split_task_list_marker<'a>(content: Vec<ContentLine<'a>>) -> (Option<TaskList
   let mut content = content;
   content[0] = trimmed.strip_bytes(3).strip_columns(1);
   (Some(marker), content)
+}
+
+/// How far past the start of a list item's content Python-Markdown starts it
+/// (and a definition's, which it indents the same way), which is four columns
+/// past where Python-Markdown starts the content of the container the list is
+/// in, no matter how wide the item's marker is (ex. `    !!! note` beneath
+/// `- item` is at the start of the item's content to Python-Markdown, though
+/// it's two columns into it).
+///
+/// The marker's and the content's indentation are measured from the start of
+/// the container's lines, and `container_indent` is how far past that
+/// Python-Markdown starts the container's content. A marker indented less than
+/// that isn't one Python-Markdown would read as being within the container, so
+/// it's measured from the start of the lines instead. Content that CommonMark
+/// starts past where Python-Markdown would (ex. after `-    `) has nothing to
+/// add.
+fn python_markdown_item_indent(marker_indent: usize, content_indent: usize, container_indent: usize) -> usize {
+  let container_start = if marker_indent >= container_indent {
+    container_indent
+  } else {
+    0
+  };
+  (container_start + CODE_INDENT).saturating_sub(content_indent)
 }
 
 /// A container's first child is written out beside its marker (ex. `- ` or

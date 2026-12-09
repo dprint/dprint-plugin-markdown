@@ -174,8 +174,6 @@ pub struct PythonMarkdownBlock<'a> {
   pub span: Span,
   /// The header line, without its leading and trailing whitespace.
   pub header: &'a str,
-  /// Whether the header used Python-Markdown's four-column list indent.
-  pub uses_python_list_indent: bool,
   pub children: &'a [Node<'a>],
 }
 
@@ -261,12 +259,16 @@ pub struct Item<'a> {
   /// that follows it.
   pub marker_span: Span,
   pub marker: Option<TaskListMarker>,
-  /// Whether a direct child block used Python-Markdown's list indentation.
-  pub uses_python_list_indent: bool,
   pub children: &'a [Node<'a>],
   /// The lists at the end of the item, which the formatter keeps beside the
   /// item's other children rather than indenting them further.
   pub sub_lists: &'a [Node<'a>],
+  /// Where the item's content starts being read from the column
+  /// Python-Markdown starts it at rather than CommonMark's, which a block of
+  /// Python-Markdown's written there begins (ex. `    !!! note` beneath
+  /// `- item`). The content from there on has had those extra columns taken
+  /// off it already.
+  pub python_markdown_start: Option<usize>,
 }
 
 pub struct TaskListMarker {
@@ -291,6 +293,9 @@ pub struct DefinitionListTitle<'a> {
 pub struct DefinitionListDefinition<'a> {
   pub span: Span,
   pub children: &'a [Node<'a>],
+  /// Where the definition's content starts being read from the column
+  /// Python-Markdown starts it at (see [`Item::python_markdown_start`]).
+  pub python_markdown_start: Option<usize>,
 }
 
 /// Inline code.

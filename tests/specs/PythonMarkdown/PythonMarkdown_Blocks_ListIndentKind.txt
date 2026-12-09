@@ -1,0 +1,191 @@
+-- file.markdown --
+~~ pythonMarkdown.blocks: true, list.indentKind: pythonMarkdown ~~
+== should read a block indented as Python-Markdown indents an item's content ==
+- foo
+
+- bar
+
+    !!! note
+
+        baz
+
+- quz
+
+[expect]
+- foo
+
+- bar
+
+    !!! note
+
+        baz
+
+- quz
+
+== should read the content beneath such a block from the block's header ==
+1. bar
+
+    !!! note "Title"
+        text
+
+            code
+
+        ??? tip
+            inner
+
+    after
+
+[expect]
+1. bar
+
+    !!! note "Title"
+        text
+
+            code
+
+        ??? tip
+            inner
+
+    after
+
+== should read a block written at the item's content in CommonMark ==
+- bar
+
+  !!! note
+      baz
+
+[expect]
+- bar
+
+    !!! note
+        baz
+
+== should read a block in a nested list ==
+- a
+    - b
+
+        !!! note
+            c
+
+[expect]
+- a
+    - b
+
+        !!! note
+            c
+
+== should read a collapsible block indented as Python-Markdown indents an item's content ==
+- foo
+
+    ??? note
+
+        baz
+
+- bar
+
+    ???+ tip "Title"
+        qux
+
+[expect]
+- foo
+
+    ??? note
+
+        baz
+
+- bar
+
+    ???+ tip "Title"
+        qux
+
+== should read a line indented less than a block's content beneath it as a paragraph ==
+- a
+
+    !!! note
+      text
+
+[expect]
+- a
+
+    !!! note
+    text
+
+== should keep the indentation within indented code in and after such a block ==
+- a
+
+    !!! note
+            code
+              deeper
+
+    text
+
+        after
+          deeper
+
+1. b
+
+    !!! note
+            code
+              deeper
+
+[expect]
+- a
+
+    !!! note
+            code
+              deeper
+
+    text
+
+        after
+          deeper
+
+1. b
+
+    !!! note
+            code
+              deeper
+
+== should read a block indented as Python-Markdown indents a definition's content ==
+`term`
+
+:   Text.
+
+    === "First"
+
+        ``` toml
+        a = 1
+        ```
+
+    === "Second"
+        text
+
+`other`
+
+: Text.
+
+    !!! note
+            code
+              deeper
+
+[expect]
+`term`
+
+: Text.
+
+    === "First"
+
+        ```toml
+        a = 1
+        ```
+
+    === "Second"
+        text
+
+`other`
+
+: Text.
+
+    !!! note
+            code
+              deeper

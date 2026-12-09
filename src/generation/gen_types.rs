@@ -250,6 +250,11 @@ pub struct Context<'a> {
   /// list item or definition being generated is written at. A line written
   /// that far over is read back with those columns as its own indentation.
   content_pad: u32,
+  /// Where the content of the list item or definition being generated starts
+  /// being read from the column Python-Markdown starts it at, past which the
+  /// source has none of `content_pad` left in it (see
+  /// [`crate::parser::Item::python_markdown_start`]).
+  content_pad_end: Option<usize>,
   /// The bullet markers the line the next list marker is written on already
   /// holds, where it holds nothing else: their character and how many.
   bullets_beside: Option<(char, u32)>,
@@ -323,6 +328,7 @@ impl<'a> Context<'a> {
         bullets_beside: 0,
       },
       content_pad: 0,
+      content_pad_end: None,
       bullets_beside: None,
       next_position: NodePosition::default(),
       format_code_block_text: Box::new(format_code_block_text),
@@ -481,23 +487,37 @@ impl<'a> Context<'a> {
   /// columns past where CommonMark would put it.
   pub fn with_content_pad<T>(&mut self, pad: u32, func: impl FnOnce(&mut Context<'a>) -> T) -> T {
     let previous = std::mem::replace(&mut self.content_pad, pad);
+    let previous_end = self.content_pad_end.take();
     let result = func(self);
     self.content_pad = previous;
+    self.content_pad_end = previous_end;
+    result
+  }
+
+  /// Generates the content of a list item or definition, which is read from the
+  /// column Python-Markdown starts it at from `start` on.
+  pub fn with_content_pad_end<T>(&mut self, start: Option<usize>, func: impl FnOnce(&mut Context<'a>) -> T) -> T {
+    let previous = std::mem::replace(&mut self.content_pad_end, start);
+    let result = func(self);
+    self.content_pad_end = previous;
     result
   }
 
   /// How many leading spaces of a block's first line are only there because
   /// the content holding it is written further over than CommonMark would put
   /// it, which reading the block back counts as the block's own.
-  pub fn content_pad_len(&self, text: &str) -> usize {
+  pub fn content_pad_len(&self, text: &str, position: usize) -> usize {
     let spaces = text.len() - text.trim_start_matches(' ').len();
-    std::cmp::min(spaces, self.content_pad())
+    std::cmp::min(spaces, self.content_pad(position))
   }
 
   /// How many columns past where CommonMark would put it the content being
-  /// generated is written at.
-  pub fn content_pad(&self) -> usize {
-    self.content_pad as usize
+  /// generated is written at, as the source still has them at `position`.
+  pub fn content_pad(&self, position: usize) -> usize {
+    match self.content_pad_end {
+      Some(end) if position >= end => 0,
+      _ => self.content_pad as usize,
+    }
   }
 
   /// Marks that a list item's marker was just written out, so that what comes

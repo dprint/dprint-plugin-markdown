@@ -1078,7 +1078,10 @@ fn gen_code_block<'a>(code_block: &CodeBlock<'a>, position: NodePosition, contex
   let code_text = if code_block.is_fenced() || position.marker.is_some() {
     code_text
   } else {
-    context.alloc_cow_str(utils::strip_line_indents(code_text, context.content_pad()))
+    context.alloc_cow_str(utils::strip_line_indents(
+      code_text,
+      context.content_pad(code_block.span.start),
+    ))
   };
   let code_text = if context.configuration.code_block_preserve_indentation {
     code_text
@@ -2218,7 +2221,7 @@ fn gen_html<'a>(node: &Html<'a>, ctx: &mut Context<'a>) -> PrintItems<'a> {
   // the indentation the formatter wrote the block's content with isn't the
   // block's own
   let pad_len = if node.is_block {
-    ctx.content_pad_len(node.text)
+    ctx.content_pad_len(node.text, node.span.start)
   } else {
     0
   };
@@ -2939,9 +2942,6 @@ fn gen_list<'a>(list: &List<'a>, is_alternate: bool, context: &mut Context<'a>) 
       };
       let marker_width = prefix_text.chars().count() as u32 + 1;
       let indent_increment = match context.configuration.list_indent_kind {
-        // Preserve Python-Markdown's continuation for an item that already
-        // used it for one of its extension blocks, even with CommonMark lists.
-        _ if matches!(child, Node::Item(item) if item.uses_python_list_indent) => std::cmp::max(marker_width, 4),
         crate::configuration::ListIndentKind::CommonMark => marker_width,
         // a list beside the marker starts where the marker leaves the line,
         // so the lines of that list have to line up with it
@@ -3028,11 +3028,9 @@ fn gen_item<'a>(item: &Item<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
     }
   }
 
-  items.extend(gen_task_list_marker_children(
-    item.children,
-    item.marker.as_ref(),
-    context,
-  ));
+  items.extend(context.with_content_pad_end(item.python_markdown_start, |context| {
+    gen_task_list_marker_children(item.children, item.marker.as_ref(), context)
+  }));
 
   if let Some(first_sub_list) = item.sub_lists.first() {
     // an item with nothing of its own has its lists written beside its marker.
@@ -3106,7 +3104,11 @@ fn gen_definition<'a>(definition: &DefinitionListDefinition<'a>, context: &mut C
   items.push_sc(sc!(":"));
   items.push_signal(Signal::SpaceIfNotTrailing);
   // the content of a definition is read from two columns past its marker
-  let content = context.with_content_pad(indent_increment - 2, |context| gen_nodes(definition.children, context));
+  let content = context.with_content_pad(indent_increment - 2, |context| {
+    context.with_content_pad_end(definition.python_markdown_start, |context| {
+      gen_nodes(definition.children, context)
+    })
+  });
   items.extend(with_indent_times(content, indent_increment));
   context.indent_level -= indent_increment;
 
