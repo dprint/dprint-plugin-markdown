@@ -174,6 +174,8 @@ pub struct PythonMarkdownBlock<'a> {
   pub span: Span,
   /// The header line, without its leading and trailing whitespace.
   pub header: &'a str,
+  /// Whether the header used Python-Markdown's four-column list indent.
+  pub uses_python_list_indent: bool,
   pub children: &'a [Node<'a>],
 }
 
@@ -259,6 +261,8 @@ pub struct Item<'a> {
   /// that follows it.
   pub marker_span: Span,
   pub marker: Option<TaskListMarker>,
+  /// Whether a direct child block used Python-Markdown's list indentation.
+  pub uses_python_list_indent: bool,
   pub children: &'a [Node<'a>],
   /// The lists at the end of the item, which the formatter keeps beside the
   /// item's other children rather than indenting them further.
