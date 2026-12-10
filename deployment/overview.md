@@ -1,4 +1,8 @@
-## Install and Setup
+Formats Markdown code, including GitHub Flavored Markdown.
+
+Formats .md, .mkd, .mdwn, .mkdn, .mdown, and .markdown files.
+
+## Install and setup
 
 In your project's directory with a dprint.json file, run:
 
@@ -8,7 +12,7 @@ dprint add markdown
 
 This will update your config file to have an entry for the plugin. Then optionally specify a `"markdown"` property to add configuration:
 
-```json
+```jsonc
 {
   "markdown": {
     // markdown config goes here
@@ -43,7 +47,7 @@ With only the Markdown plugin, the YAML keeps its line layout. Formatting can st
 
 To preserve the file byte for byte, [exclude it from formatting](/config/#excludes) or put `<!-- dprint-ignore-file -->` immediately after the closing `---`. The `<!-- dprint-ignore -->` comment applies to the next Markdown block in the body.
 
-## Ignore Comments
+## Ignore comments
 
 Use an ignore comment:
 
