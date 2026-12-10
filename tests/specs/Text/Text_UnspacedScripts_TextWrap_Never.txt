@@ -14,3 +14,15 @@ English
 
 [expect]
 日本語 English は便利
+
+!! should treat a line break beside an ideographic space as a normal break !!
+日本語
+　日本語
+
+日本語　
+日本語
+
+[expect]
+日本語 　日本語
+
+日本語　 日本語

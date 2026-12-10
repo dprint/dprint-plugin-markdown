@@ -136,3 +136,30 @@ It was É. Then more.
 
 [expect]
 ああe.g. 2.」
+
+!! should treat an ideographic space as non-unspaced for breaks and sentences !!
+これは文です。　次の文です。
+
+日本語
+　日本語です。
+
+日本語　
+日本語です。
+
+これは文です。
+　次の文です。
+
+これは文です。 　次の文です。
+
+[expect]
+これは文です。　次の文です。
+
+日本語 　日本語です。
+
+日本語　 日本語です。
+
+これは文です。
+　次の文です。
+
+これは文です。
+　次の文です。

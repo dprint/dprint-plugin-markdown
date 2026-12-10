@@ -167,6 +167,226 @@ fn checks_the_commonmark_spec() {
   );
 }
 
+#[test]
+fn preserves_rendered_meaning_for_nested_unspaced_inline_wrapping() {
+  use dprint_plugin_markdown::configuration::*;
+
+  let format = |input: &str, config: &Configuration| -> String {
+    dprint_plugin_markdown::format_text(input, config, &dprint_plugin_markdown::ArenaPool::new(), |_, _, _| {
+      Ok(None)
+    })
+    .unwrap()
+    .unwrap_or_else(|| input.to_string())
+  };
+  let entities = HashMap::new();
+
+  let configs = [
+    (
+      "always_lw12_default",
+      ConfigurationBuilder::new()
+        .text_wrap(TextWrap::Always)
+        .line_width(12)
+        .wrap_unspaced_scripts(true)
+        .build(),
+    ),
+    (
+      "always_lw12_strong_underscores",
+      ConfigurationBuilder::new()
+        .text_wrap(TextWrap::Always)
+        .line_width(12)
+        .wrap_unspaced_scripts(true)
+        .strong_kind(StrongKind::Underscores)
+        .build(),
+    ),
+    (
+      "maintain_and_wrap_lw20_default",
+      ConfigurationBuilder::new()
+        .text_wrap(TextWrap::MaintainAndWrap)
+        .line_width(20)
+        .wrap_unspaced_scripts(true)
+        .build(),
+    ),
+    (
+      "maintain_and_wrap_lw20_strong_underscores",
+      ConfigurationBuilder::new()
+        .text_wrap(TextWrap::MaintainAndWrap)
+        .line_width(20)
+        .wrap_unspaced_scripts(true)
+        .strong_kind(StrongKind::Underscores)
+        .build(),
+    ),
+  ];
+
+  // Pure unspaced-script nested and delimiter-sensitive cases: formatting may
+  // only insert or adjust soft breaks (`\n` in rendered HTML), never corrupt
+  // delimiters, tags, or introduce spaces.
+  let cjk_cases = [
+    "中文**中文*斜体*中文**中文",
+    "中文*中文**加粗**中文*中文",
+    "中文**中文[链接](https://example.com)中文**中文",
+    "中文[中文**加粗**中文](https://example.com)中文",
+    "中文[*斜体*](https://example.com)中文",
+    "中文**中文`代码`中文**中文",
+    "中文**中文、*斜体*、中文**中文",
+    "一二三四五*強調*、六七八",
+    "一二三四五、*強調*六七八",
+    "中文***加粗斜体***中文",
+    "中文**中文*斜体***中文",
+    "**一二三四五六七八九十*強調*一二三**",
+    "**一二三四五六七八九十[リンク](https://example.com)一二三**",
+    "*一二三四五六七八九十[リンク](https://example.com)一二三*",
+    "一二三四五六七八九十[*強調*](https://example.com)一二三",
+    "一二三四五六七八九十[日本語*強調*](https://example.com)一二三",
+    "一二三四五六七八九十*一二三[リンク](https://example.com)*",
+    "**一二三四五六七八九十`コード`一二三**",
+    "一二三四五[中文**加粗**中文][ref]中文\n\n[ref]: https://example.com",
+  ];
+
+  for (name, config) in &configs {
+    for input in cjk_cases {
+      let pass1 = format(input, config);
+      let pass2 = format(&pass1, config);
+      assert_eq!(pass1, pass2, "[{name}] not idempotent for {input:?}");
+      let expected_html = render_document(input, &entities).replace('\n', "");
+      let actual_html = render_document(&pass1, &entities).replace('\n', "");
+      assert_eq!(
+        actual_html, expected_html,
+        "[{name}] rendered meaning changed for {input:?} -> {pass1:?}"
+      );
+    }
+
+    // Mixed ASCII + CJK nested case: normalize soft breaks between ASCII words
+    // to spaces while dropping soft breaks between CJK characters (per CSS Text
+    // line-break transformation), verifying exact decoration nesting and text.
+    let mixed = "**text text text *強*一二三四五**";
+    let pass1 = format(mixed, config);
+    let pass2 = format(&pass1, config);
+    assert_eq!(pass1, pass2, "[{name}] not idempotent for {mixed:?}");
+    let drop_cjk_newlines = |html: &str| {
+      let chars: Vec<char> = html.chars().collect();
+      let mut out = String::with_capacity(html.len());
+      for (i, &c) in chars.iter().enumerate() {
+        if c == '\n' && i > 0 && i + 1 < chars.len() && !chars[i - 1].is_ascii() && !chars[i + 1].is_ascii() {
+          continue;
+        }
+        out.push(c);
+      }
+      loosen(&out)
+    };
+    assert_eq!(
+      drop_cjk_newlines(&render_document(&pass1, &entities)),
+      drop_cjk_newlines(&render_document(mixed, &entities)),
+      "[{name}] rendered meaning changed for {mixed:?} -> {pass1:?}"
+    );
+  }
+
+  // Pass-1 / pass-2 symmetry under `always`: single-line and pre-broken nested
+  // inputs format identically regardless of `strongKind`.
+  let symmetry_pairs = [
+    ("中文**中文*斜体*中文**中文", "中文\n**中文\n*斜体*\n中文**\n中文"),
+    ("中文*中文**加粗**中文*中文", "中文\n*中文\n**加粗**\n中文*\n中文"),
+    ("中文**中文、*斜体*、中文**中文", "中文\n**中文、\n*斜体*、中文**\n中文"),
+    ("一二三四五*強調*、六七八", "一二三四五\n*強調*、六七八"),
+    ("一二三四五、*強調*六七八", "一二三四五、\n*強調*六七八"),
+    (
+      "中文**中文[链接](https://example.com)中文**中文",
+      "中文\n**中文\n[链接](https://example.com)\n中文**\n中文",
+    ),
+    (
+      "中文[*斜体*](https://example.com)中文",
+      "中文\n[*斜体*](https://example.com)\n中文",
+    ),
+  ];
+  for (name, config) in &configs[..2] {
+    for (single_line, pre_broken) in symmetry_pairs {
+      assert_eq!(
+        format(single_line, config),
+        format(pre_broken, config),
+        "[{name}] asymmetric output for {single_line:?} vs {pre_broken:?}"
+      );
+    }
+  }
+}
+
+#[test]
+fn checks_u3000_matrix_across_wrap_modes_and_unspaced_setting() {
+  use dprint_plugin_markdown::configuration::*;
+
+  let format = |input: &str, config: &Configuration| -> String {
+    dprint_plugin_markdown::format_text(input, config, &dprint_plugin_markdown::ArenaPool::new(), |_, _, _| {
+      Ok(None)
+    })
+    .unwrap()
+    .unwrap_or_else(|| input.to_string())
+  };
+  let entities = HashMap::new();
+
+  let soft_break = "日本語\n\u{3000}日本語";
+  let setext = "日本語\n\u{3000}日本語\n===";
+  let ascii_space = "一二三四五六七八 \u{3000}一二三四五六七八";
+  let sentence_u3000 = "これは文です。\u{3000}次の文です。";
+
+  for wrap in [
+    TextWrap::Always,
+    TextWrap::Maintain,
+    TextWrap::MaintainAndWrap,
+    TextWrap::Never,
+    TextWrap::Sentence,
+  ] {
+    for wrap_unspaced in [false, true] {
+      let config = ConfigurationBuilder::new()
+        .text_wrap(wrap)
+        .line_width(20)
+        .wrap_unspaced_scripts(wrap_unspaced)
+        .build();
+
+      let expected_soft_break = match wrap {
+        TextWrap::Maintain | TextWrap::MaintainAndWrap => "日本語\n\u{3000}日本語\n",
+        TextWrap::Always | TextWrap::Never | TextWrap::Sentence => "日本語 \u{3000}日本語\n",
+      };
+      let out = format(soft_break, &config);
+      assert_eq!(out, expected_soft_break, "{wrap:?} unspaced={wrap_unspaced}");
+      assert_eq!(
+        format(&out, &config),
+        out,
+        "{wrap:?} unspaced={wrap_unspaced} soft_break"
+      );
+      assert_eq!(
+        loosen(&render_document(&out, &entities)),
+        loosen(&render_document(soft_break, &entities)),
+      );
+
+      // Forced-single-line setext-to-ATX heading turns a break beside U+3000
+      // into a space across all modes and both values of wrapUnspacedScripts.
+      let out = format(setext, &config);
+      assert_eq!(out, "# 日本語 \u{3000}日本語\n", "{wrap:?} unspaced={wrap_unspaced}");
+      assert_eq!(format(&out, &config), out, "{wrap:?} unspaced={wrap_unspaced} setext");
+
+      // An ASCII space adjacent to U+3000 wraps in line-width modes even when
+      // wrapUnspacedScripts is false.
+      let expected_ascii_space = match wrap {
+        TextWrap::Always | TextWrap::MaintainAndWrap => "一二三四五六七八\n\u{3000}一二三四五六七八\n",
+        TextWrap::Maintain | TextWrap::Never | TextWrap::Sentence => "一二三四五六七八 \u{3000}一二三四五六七八\n",
+      };
+      let out = format(ascii_space, &config);
+      assert_eq!(out, expected_ascii_space, "{wrap:?} unspaced={wrap_unspaced}");
+      assert_eq!(
+        format(&out, &config),
+        out,
+        "{wrap:?} unspaced={wrap_unspaced} ascii_space"
+      );
+
+      // In sentence mode (and never/maintain), U+3000 after `。` does not
+      // trigger an unspaced-script sentence break.
+      let out = format(sentence_u3000, &config);
+      assert_eq!(format(&out, &config), out, "{wrap:?} unspaced={wrap_unspaced} sentence");
+      if wrap == TextWrap::Sentence {
+        assert_eq!(out, "これは文です。\u{3000}次の文です。\n", "unspaced={wrap_unspaced}");
+      }
+    }
+  }
+}
+
 #[derive(serde::Deserialize)]
 struct EntityValue {
   characters: String,
