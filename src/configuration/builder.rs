@@ -61,12 +61,12 @@ impl ConfigurationBuilder {
     self.insert("textWrap", value.to_string().into())
   }
 
-  /// Whether to break a line between the characters of a script written
-  /// without spaces between its words, such as Chinese or Japanese, when
-  /// wrapping text. Chromium and WebKit render such a break as a space.
-  /// Default: `false`
-  pub fn wrap_unspaced_scripts(&mut self, value: bool) -> &mut Self {
-    self.insert("wrapUnspacedScripts", value.into())
+  /// How to break a line within a script written without spaces between its
+  /// words, such as Chinese or Japanese, when wrapping text. Chromium and
+  /// WebKit render such a break as a space.
+  /// Default: `WrapUnspacedScripts::Never`
+  pub fn wrap_unspaced_scripts(&mut self, value: impl Into<WrapUnspacedScripts>) -> &mut Self {
+    self.insert("wrapUnspacedScripts", value.into().to_string().into())
   }
 
   /// Whether to break a line within a code span when wrapping text. When off,
@@ -531,5 +531,38 @@ mod tests {
     assert_eq!(result.diagnostics.len(), 1);
     assert_eq!(result.diagnostics[0].property_name, "tags");
     assert!(result.diagnostics[0].message.contains("Expected an object"));
+  }
+
+  #[test]
+  fn wrap_unspaced_scripts_accepts_bool_and_enum() {
+    let mut builder = ConfigurationBuilder::new();
+    builder.wrap_unspaced_scripts(false);
+    let result = resolve_config(builder.get_inner_config(), &Default::default());
+    assert_eq!(result.diagnostics.len(), 0);
+    assert_eq!(result.config.wrap_unspaced_scripts, WrapUnspacedScripts::Never);
+
+    let mut builder = ConfigurationBuilder::new();
+    builder.wrap_unspaced_scripts(true);
+    let result = resolve_config(builder.get_inner_config(), &Default::default());
+    assert_eq!(result.diagnostics.len(), 0);
+    assert_eq!(result.config.wrap_unspaced_scripts, WrapUnspacedScripts::Always);
+
+    let mut builder = ConfigurationBuilder::new();
+    builder.wrap_unspaced_scripts(WrapUnspacedScripts::Punctuation);
+    let result = resolve_config(builder.get_inner_config(), &Default::default());
+    assert_eq!(result.diagnostics.len(), 0);
+    assert_eq!(result.config.wrap_unspaced_scripts, WrapUnspacedScripts::Punctuation);
+
+    let mut builder = ConfigurationBuilder::new();
+    builder.wrap_unspaced_scripts(WrapUnspacedScripts::Never);
+    let result = resolve_config(builder.get_inner_config(), &Default::default());
+    assert_eq!(result.diagnostics.len(), 0);
+    assert_eq!(result.config.wrap_unspaced_scripts, WrapUnspacedScripts::Never);
+
+    let mut builder = ConfigurationBuilder::new();
+    builder.wrap_unspaced_scripts(WrapUnspacedScripts::Always);
+    let result = resolve_config(builder.get_inner_config(), &Default::default());
+    assert_eq!(result.diagnostics.len(), 0);
+    assert_eq!(result.config.wrap_unspaced_scripts, WrapUnspacedScripts::Always);
   }
 }

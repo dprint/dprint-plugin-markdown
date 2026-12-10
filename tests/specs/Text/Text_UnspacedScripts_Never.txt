@@ -1,0 +1,12 @@
+~~ textWrap: always, lineWidth: 20, wrapUnspacedScripts: never ~~
+!! should accept the string value never and leave unspaced runs and breaks alone !!
+これは日本語のテキストです。長い文章を書いています。
+
+日本語
+日本語
+
+[expect]
+これは日本語のテキストです。長い文章を書いています。
+
+日本語
+日本語

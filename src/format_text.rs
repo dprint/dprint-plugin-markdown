@@ -207,6 +207,8 @@ fn config_to_print_options(file_text: &str, config: &Configuration) -> PrintOpti
 mod test {
   use super::*;
   use crate::configuration::ConfigurationBuilder;
+  use crate::configuration::TextWrap;
+  use crate::configuration::WrapUnspacedScripts;
 
   #[test]
   fn strips_bom() {
@@ -478,6 +480,48 @@ not  code
     })
     .unwrap();
     assert_eq!(seen, vec!["\nx\n"]);
+  }
+
+  #[test]
+  fn wrap_unspaced_scripts_punctuation_across_text_wrap_modes() {
+    let cases = [
+      (TextWrap::Always, 12, "人工\n智能，\n发展。\n", "人工智能，\n发展。\n"),
+      (
+        TextWrap::Maintain,
+        12,
+        "人工智能，发展。\n第二行\n内容。\n",
+        "人工智能，发展。\n第二行\n内容。\n",
+      ),
+      (
+        TextWrap::MaintainAndWrap,
+        12,
+        "人工智能，发展。\n短行。\n",
+        "人工智能，\n发展。\n短行。\n",
+      ),
+      (TextWrap::Never, 12, "人工\n智能，\n发展。\n", "人工智能，发展。\n"),
+      (
+        TextWrap::Sentence,
+        12,
+        "人工\n智能，这是第一句。这是第二句。\n",
+        "人工智能，这是第一句。\n这是第二句。\n",
+      ),
+    ];
+
+    for (text_wrap, line_width, input, expected) in cases {
+      let config = ConfigurationBuilder::new()
+        .text_wrap(text_wrap)
+        .line_width(line_width)
+        .wrap_unspaced_scripts(WrapUnspacedScripts::Punctuation)
+        .build();
+      let pool = ArenaPool::new();
+      let first_pass = format_text(input, &config, &pool, |_, _, _| Ok(None))
+        .unwrap()
+        .unwrap_or_else(|| input.to_string());
+      assert_eq!(first_pass, expected, "first pass for {text_wrap:?}");
+
+      let second_pass = format_text(&first_pass, &config, &pool, |_, _, _| Ok(None)).unwrap();
+      assert_eq!(second_pass, None, "second pass should be idempotent for {text_wrap:?}");
+    }
   }
 
   /// A configuration that fails a file for an error a code block's plugin runs

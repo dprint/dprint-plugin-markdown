@@ -56,7 +56,7 @@ pub fn resolve_config(
       &mut diagnostics,
     ),
     text_wrap: get_value(&mut config, "textWrap", TextWrap::Maintain, &mut diagnostics),
-    wrap_unspaced_scripts: get_value(&mut config, "wrapUnspacedScripts", false, &mut diagnostics),
+    wrap_unspaced_scripts: get_wrap_unspaced_scripts(&mut config, &mut diagnostics),
     wrap_code_spans: get_value(&mut config, "wrapCodeSpans", true, &mut diagnostics),
     emphasis_kind: get_value(&mut config, "emphasisKind", EmphasisKind::Underscores, &mut diagnostics),
     strong_kind: get_value(&mut config, "strongKind", StrongKind::Asterisks, &mut diagnostics),
@@ -224,6 +224,33 @@ where
   get_nullable_value(config, key, diagnostics)
     .or(deprecated_value)
     .unwrap_or(default_value)
+}
+
+fn get_wrap_unspaced_scripts(
+  config: &mut ConfigKeyMap,
+  diagnostics: &mut Vec<ConfigurationDiagnostic>,
+) -> WrapUnspacedScripts {
+  match config.shift_remove("wrapUnspacedScripts") {
+    None => WrapUnspacedScripts::Never,
+    Some(ConfigKeyValue::Bool(value)) => value.into(),
+    Some(ConfigKeyValue::String(value)) => match value.parse() {
+      Ok(value) => value,
+      Err(err) => {
+        diagnostics.push(ConfigurationDiagnostic {
+          property_name: "wrapUnspacedScripts".to_string(),
+          message: err.to_string(),
+        });
+        WrapUnspacedScripts::Never
+      }
+    },
+    Some(_) => {
+      diagnostics.push(ConfigurationDiagnostic {
+        property_name: "wrapUnspacedScripts".to_string(),
+        message: "Expected a boolean or \"never\", \"punctuation\", or \"always\".".to_string(),
+      });
+      WrapUnspacedScripts::Never
+    }
+  }
 }
 
 /// A block is always separated from the one above it by a blank line, so a
@@ -500,5 +527,77 @@ mod tests {
     let result = resolve_config(ConfigKeyMap::new(), &Default::default());
     assert_eq!(result.config.html_use_tabs, false);
     assert_eq!(result.config.html_indent_width, 2);
+  }
+
+  #[test]
+  fn wrap_unspaced_scripts_default_and_valid_values() {
+    let result = resolve_config(ConfigKeyMap::new(), &Default::default());
+    assert_eq!(result.diagnostics.len(), 0);
+    assert_eq!(result.config.wrap_unspaced_scripts, WrapUnspacedScripts::Never);
+
+    let cases: Vec<(ConfigKeyValue, WrapUnspacedScripts)> = vec![
+      (false.into(), WrapUnspacedScripts::Never),
+      (true.into(), WrapUnspacedScripts::Always),
+      ("never".into(), WrapUnspacedScripts::Never),
+      ("punctuation".into(), WrapUnspacedScripts::Punctuation),
+      ("always".into(), WrapUnspacedScripts::Always),
+    ];
+
+    for (value, expected) in cases {
+      let mut config = ConfigKeyMap::new();
+      config.insert("wrapUnspacedScripts".into(), value);
+      let result = resolve_config(config, &Default::default());
+      assert_eq!(result.diagnostics.len(), 0);
+      assert_eq!(result.config.wrap_unspaced_scripts, expected);
+    }
+  }
+
+  #[test]
+  fn wrap_unspaced_scripts_invalid_string_uses_default() {
+    let mut config = ConfigKeyMap::new();
+    config.insert("wrapUnspacedScripts".into(), "bogus".into());
+
+    let result = resolve_config(config, &Default::default());
+    assert_eq!(result.diagnostics.len(), 1);
+    assert_eq!(result.diagnostics[0].property_name, "wrapUnspacedScripts");
+    assert!(result.diagnostics[0].message.contains("bogus"));
+    assert_eq!(result.config.wrap_unspaced_scripts, WrapUnspacedScripts::Never);
+  }
+
+  #[test]
+  fn wrap_unspaced_scripts_invalid_type_uses_default() {
+    let mut config = ConfigKeyMap::new();
+    config.insert("wrapUnspacedScripts".into(), 123.into());
+
+    let result = resolve_config(config, &Default::default());
+    assert_eq!(result.diagnostics.len(), 1);
+    assert_eq!(result.diagnostics[0].property_name, "wrapUnspacedScripts");
+    assert!(result.diagnostics[0].message.contains("boolean"));
+    assert_eq!(result.config.wrap_unspaced_scripts, WrapUnspacedScripts::Never);
+  }
+
+  #[test]
+  fn wrap_unspaced_scripts_serde_json_deserialization() {
+    let cases = [
+      ("false", WrapUnspacedScripts::Never),
+      ("true", WrapUnspacedScripts::Always),
+      ("\"never\"", WrapUnspacedScripts::Never),
+      ("\"punctuation\"", WrapUnspacedScripts::Punctuation),
+      ("\"always\"", WrapUnspacedScripts::Always),
+    ];
+
+    for (json, expected) in cases {
+      let parsed: WrapUnspacedScripts = serde_json::from_str(json).unwrap();
+      assert_eq!(parsed, expected);
+
+      let mut config_value =
+        serde_json::to_value(resolve_config(ConfigKeyMap::new(), &Default::default()).config).unwrap();
+      config_value["wrapUnspacedScripts"] = serde_json::from_str(json).unwrap();
+      let config: Configuration = serde_json::from_value(config_value).unwrap();
+      assert_eq!(config.wrap_unspaced_scripts, expected);
+    }
+
+    assert!(serde_json::from_str::<WrapUnspacedScripts>("\"bogus\"").is_err());
+    assert!(serde_json::from_str::<WrapUnspacedScripts>("123").is_err());
   }
 }

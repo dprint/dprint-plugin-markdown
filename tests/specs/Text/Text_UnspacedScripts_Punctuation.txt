@@ -1,0 +1,102 @@
+~~ textWrap: always, lineWidth: 20, wrapUnspacedScripts: punctuation ~~
+!! should wrap Chinese text only after clause punctuation, never mid-word !!
+人工智能正在改变世界，带来许多机遇；我们需要认真思考：它是否安全？太令人惊叹了！这包括医疗、教育、金融等领域。
+
+[expect]
+人工智能正在改变世界，
+带来许多机遇；
+我们需要认真思考：
+它是否安全？
+太令人惊叹了！
+这包括医疗、教育、
+金融等领域。
+
+!! should wrap Japanese text after clause punctuation and closing brackets !!
+東京都の天気は晴れのち曇りで、午後から雨が降るでしょう。詳細は「天気予報」を確認してください。
+
+[expect]
+東京都の天気は晴れのち曇りで、
+午後から雨が降るでしょう。
+詳細は「天気予報」
+を確認してください。
+
+!! should wrap after closing brackets and halfwidth CJK punctuation !!
+これは【重要】な説明（補足）です。テスト｡テスト､「引用｣確認してください。
+
+[expect]
+これは【重要】
+な説明（補足）です。
+テスト｡テスト､
+「引用｣
+確認してください。
+
+!! should keep consecutive closing marks attached and break only after the outermost mark !!
+これは長い説明です（詳しくはこちらを参照してください。）次の文章が続きます。「本当にすごい！？」驚きました。「終わりました。」また明日会いましょう。
+
+[expect]
+これは長い説明です（詳しくはこちらを参照してください。）
+次の文章が続きます。
+「本当にすごい！？」
+驚きました。
+「終わりました。」
+また明日会いましょう。
+
+!! should leave a long unpunctuated CJK run unbroken rather than breaking mid-word !!
+这是一段完全没有任何标点符号的超长中文文本用来验证不会在词语中间强行断开
+
+[expect]
+这是一段完全没有任何标点符号的超长中文文本用来验证不会在词语中间强行断开
+
+!! should wrap cleanly with mixed CJK, ASCII, numbers, and bold text !!
+全球资产总规模高达 **846 万亿美元**，用户可以在 MindMap 视图中查看完整结构。
+
+[expect]
+全球资产总规模高达
+**846 万亿美元**，
+用户可以在 MindMap
+视图中查看完整结构。
+
+!! should keep ambiguous punctuation intact without introducing spaces on pass 2 !!
+他说，“人工智能——正在深刻改变世界……”然后转身离开了，留下大家思考。
+
+[expect]
+他说，“人工智能——正在深刻改变世界……”然后转身离开了，
+留下大家思考。
+
+!! should normalize pre-existing mid-word line breaks back together while keeping punctuation as wrap points !!
+人工
+智能，
+发展。
+
+人工
+智能技术，
+快速发展。
+
+人工
+智能技术正在快速改变
+世界，
+带来巨大变化。
+
+[expect]
+人工智能，发展。
+
+人工智能技术，
+快速发展。
+
+人工智能技术正在快速改变世界，
+带来巨大变化。
+
+!! should format blockquotes and GFM tables with punctuation wrapping !!
+> 这是引用中的第一句话，引用中的第二句话应该在标点后换行。
+
+| 名称 | 说明 |
+| --- | --- |
+| 人工智能 | 表格单元格内不会在标点处换行，保持单行对齐。 |
+
+[expect]
+> 这是引用中的第一句话，
+> 引用中的第二句话应该在标点后换行。
+
+| 名称     | 说明                                         |
+| -------- | -------------------------------------------- |
+| 人工智能 | 表格单元格内不会在标点处换行，保持单行对齐。 |
