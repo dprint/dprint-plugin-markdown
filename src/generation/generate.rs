@@ -353,6 +353,43 @@ fn written_children<'a>(node: &'a Node<'a>) -> Option<&'a [Node<'a>]> {
   }
 }
 
+/// Whether a line can be broken between two characters of a script written
+/// without spaces, which needs both to belong to such a script and neither to
+/// be a mark that has to stay with the character beside it.
+fn can_break_between_unspaced_script_chars(last: char, next: char) -> bool {
+  utils::is_unspaced_script(last)
+    && utils::is_unspaced_script(next)
+    && !utils::forbids_line_break_after(last)
+    && !utils::forbids_line_break_before(next)
+}
+
+/// Whether a line can be broken between two adjacent inline nodes with no
+/// whitespace written between them, keeping the break symmetric with what
+/// [`dropped_breaks`] drops on a second pass.
+fn can_break_between_adjacent_unspaced_nodes(last_node: &Node, node: &Node, context: &Context) -> bool {
+  context.configuration.wrap_unspaced_scripts
+    && wraps_at_the_line_width(context)
+    // `dropped_breaks` returns empty when preserving decorations, so a break
+    // inserted here would not be dropped on a second pass
+    && !context.is_preserving_decorations()
+    // when line breaks are kept (ex. `maintainAndWrap`), `char_written_before`
+    // and `char_written_after` return `None`, so inserting a new break beside a
+    // decoration could change its chosen delimiter on a second pass
+    && !(context.configuration.text_wrap.keeps_line_breaks()
+      && (matches!(last_node, Node::TextDecoration(_)) || matches!(node, Node::TextDecoration(_))))
+    && !is_callout_node(last_node, context)
+    && !starts_block_at_line_start(node, context)
+    && !node.starts_with_list_word()
+    && !ends_with_literal_backslash(last_node)
+    && !matches!(node, Node::Html(_) | Node::LinkReference(_))
+    && !ends_with_python_markdown_marker(last_node, context)
+    && drops_break_between(last_node, node, context)
+    && matches!(
+      (last_node.last_read_char(), node.first_read_char()),
+      (Some(last), Some(next)) if can_break_between_unspaced_script_chars(last, next)
+    )
+}
+
 /// Whether the line break between the two nodes reads as nothing, and so is
 /// dropped rather than written out as the space it would otherwise read as.
 fn drops_break_between(last_node: &Node, node: &Node, context: &Context) -> bool {
@@ -494,9 +531,14 @@ fn gen_nodes_within_breaks<'a>(nodes: &[Node<'a>], context: &mut Context<'a>) ->
                 // header of one
                 items.push_signal(Signal::NewLine);
               } else if context.drops_break_before(node.span().start) {
+                let can_break = matches!(
+                  (last_node.last_read_char(), node.first_read_char()),
+                  (Some(last), Some(next)) if can_break_between_unspaced_script_chars(last, next)
+                );
                 items.extend(get_unspaced_script_newline_wrapping(
                   context,
                   sentence_ends_between(last_node, node, context),
+                  can_break,
                 ));
               } else if keeps_break_between(last_node, node, context) {
                 // the nodes can't be written beside each other, but the break
@@ -548,6 +590,8 @@ fn gen_nodes_within_breaks<'a>(nodes: &[Node<'a>], context: &mut Context<'a>) ->
                     sentence_ends_between(last_node, node, context),
                   ));
                 }
+              } else if can_break_between_adjacent_unspaced_nodes(last_node, node, context) {
+                items.push_signal(Signal::PossibleNewLine);
               }
             }
           }
@@ -2631,7 +2675,7 @@ fn gen_word_with_unspaced_script_breaks<'a>(word: &'a str, context: &Context<'a>
   let mut segment_start = 0;
   let mut last_char: Option<char> = None;
   for (index, character) in word.char_indices() {
-    if matches!(last_char, Some(last) if breaks_between(last, character)) {
+    if matches!(last_char, Some(last) if can_break_between_unspaced_script_chars(last, character)) {
       items.extend(gen_text_with_tabs(context.arena, &word[segment_start..index]));
       items.push_signal(Signal::PossibleNewLine);
       segment_start = index;
@@ -2640,17 +2684,7 @@ fn gen_word_with_unspaced_script_breaks<'a>(word: &'a str, context: &Context<'a>
   }
   items.extend(gen_text_with_tabs(context.arena, &word[segment_start..]));
 
-  return items;
-
-  /// Whether a line can be broken between the two characters, which needs both
-  /// to belong to a script written without spaces, and neither to be a mark
-  /// that has to stay with the character beside it.
-  fn breaks_between(last: char, next: char) -> bool {
-    utils::is_unspaced_script(last)
-      && utils::is_unspaced_script(next)
-      && !utils::forbids_line_break_after(last)
-      && !utils::forbids_line_break_before(next)
-  }
+  items
 }
 
 /// Writes out text, sending any tab it has as a signal, since the printer
@@ -3984,7 +4018,11 @@ fn holds_the_same_kind(nodes: &[Node], kind: TextDecorationKind) -> bool {
 /// whatever the wrap mode. Chromium and WebKit render it as a space where the
 /// spec and Firefox render nothing, so moving or dropping it would change what
 /// those readers see, the same as writing a new one would.
-fn get_unspaced_script_newline_wrapping<'a>(context: &Context<'a>, ends_sentence: bool) -> PrintItems<'a> {
+fn get_unspaced_script_newline_wrapping<'a>(
+  context: &Context<'a>,
+  ends_sentence: bool,
+  can_break: bool,
+) -> PrintItems<'a> {
   if !context.configuration.wrap_unspaced_scripts {
     // where newlines are being forced off (ex. within a heading) the printer
     // drops this one, which is what should take the place of a break that read
@@ -3993,8 +4031,14 @@ fn get_unspaced_script_newline_wrapping<'a>(context: &Context<'a>, ends_sentence
   }
   match context.configuration.text_wrap {
     // the line may still be broken where it was, since the break isn't read
-    // as anything either way
-    TextWrap::Always if !context.is_text_wrap_disabled() => Signal::PossibleNewLine.into_print_items(context.arena),
+    // as anything either way, as long as breaking there is allowed
+    TextWrap::Always if !context.is_text_wrap_disabled() => {
+      if can_break {
+        Signal::PossibleNewLine.into_print_items(context.arena)
+      } else {
+        PrintItems::new(context.arena)
+      }
+    }
     // the break stands for nothing, so it is dropped rather than written as
     // the space an end of sentence takes where newlines are forced off
     TextWrap::Sentence if ends_sentence && !context.is_text_wrap_disabled() => {

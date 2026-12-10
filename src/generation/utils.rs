@@ -32,8 +32,10 @@ pub fn is_unspaced_script(c: char) -> bool {
     c as u32,
     // CJK radicals and Kangxi radicals
     0x2E80..=0x2FDF
-    // CJK symbols and punctuation, hiragana, and katakana
-    | 0x3000..=0x30FF
+    // CJK symbols and punctuation, hiragana, and katakana, skipping the
+    // ideographic space (U+3000), which is a space rather than text to break
+    // beside or drop a line break next to
+    | 0x3001..=0x30FF
     // katakana phonetic extensions
     | 0x31F0..=0x31FF
     // CJK unified ideographs, and the extension and compatibility blocks
@@ -487,6 +489,7 @@ mod test {
     assert_eq!(is_unspaced_script('は'), true);
     assert_eq!(is_unspaced_script('カ'), true);
     // the punctuation and fullwidth forms written alongside them
+    assert_eq!(is_unspaced_script('、'), true);
     assert_eq!(is_unspaced_script('。'), true);
     assert_eq!(is_unspaced_script('，'), true);
     assert_eq!(is_unspaced_script('）'), true);
@@ -496,6 +499,8 @@ mod test {
     // korean is written with spaces between its words
     assert_eq!(is_unspaced_script('한'), false);
     assert_eq!(is_unspaced_script('ᄀ'), false);
+    // ideographic space (U+3000) is whitespace rather than text of the script
+    assert_eq!(is_unspaced_script('\u{3000}'), false);
     // and neither is anything else
     assert_eq!(is_unspaced_script('a'), false);
     assert_eq!(is_unspaced_script(' '), false);

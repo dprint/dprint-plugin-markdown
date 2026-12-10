@@ -1,0 +1,20 @@
+~~ lineWidth: 20, textWrap: maintainAndWrap, wrapUnspacedScripts: true ~~
+!! should stay idempotent when wrapping next to a text decoration !!
+一二三四五六七八九十*強調*
+
+text text text *強*一二三四五
+
+[expect]
+一二三四五六七八九
+十*強調*
+
+text text text
+*強*一二三四五
+
+!! should wrap cleanly around a link and keep the inserted breaks !!
+一二三四五六七八九十[リンク](https://example.com)一二三
+
+[expect]
+一二三四五六七八九十
+[リンク](https://example.com)
+一二三
