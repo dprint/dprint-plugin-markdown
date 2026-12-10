@@ -199,7 +199,7 @@
         "description": "Leaves a run of a script written without spaces between its words on one line, however long it runs, and keeps any line break written within one where it was. Equivalent to `false`."
       }, {
         "const": "punctuation",
-        "description": "Breaks only after fullwidth/halfwidth CJK clause punctuation and closing brackets or quotes, avoiding mid-word breaks and minimizing visual impact in Chromium and WebKit."
+        "description": "When wrapping within a run of a script written without spaces between its words, introduces breaks only after fullwidth/halfwidth CJK clause punctuation and closing brackets or quotes where line-breaking rules permit, subject to `textWrap`. Normal whitespace wrapping and preserved source breaks still follow `textWrap`."
       }, {
         "const": true,
         "description": "Breaks between any characters of a script written without spaces between its words where line-breaking rules permit. Equivalent to `\"always\"`."
