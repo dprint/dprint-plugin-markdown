@@ -577,24 +577,40 @@ mod tests {
   }
 
   #[test]
-  fn wrap_unspaced_scripts_serde_json_deserialization() {
-    let cases = [
-      ("false", WrapUnspacedScripts::Never),
-      ("true", WrapUnspacedScripts::Always),
-      ("\"never\"", WrapUnspacedScripts::Never),
-      ("\"punctuation\"", WrapUnspacedScripts::Punctuation),
-      ("\"always\"", WrapUnspacedScripts::Always),
+  fn wrap_unspaced_scripts_serde_json_round_trip() {
+    let deserialization_cases = [
+      ("false", WrapUnspacedScripts::Never, serde_json::json!(false)),
+      ("true", WrapUnspacedScripts::Always, serde_json::json!(true)),
+      ("\"never\"", WrapUnspacedScripts::Never, serde_json::json!(false)),
+      (
+        "\"punctuation\"",
+        WrapUnspacedScripts::Punctuation,
+        serde_json::json!("punctuation"),
+      ),
+      ("\"always\"", WrapUnspacedScripts::Always, serde_json::json!(true)),
     ];
 
-    for (json, expected) in cases {
+    for (json, expected, expected_serialized) in deserialization_cases {
       let parsed: WrapUnspacedScripts = serde_json::from_str(json).unwrap();
       assert_eq!(parsed, expected);
+      assert_eq!(serde_json::to_value(parsed).unwrap(), expected_serialized);
+
+      let round_tripped: WrapUnspacedScripts = serde_json::from_value(serde_json::to_value(parsed).unwrap()).unwrap();
+      assert_eq!(round_tripped, expected);
 
       let mut config_value =
         serde_json::to_value(resolve_config(ConfigKeyMap::new(), &Default::default()).config).unwrap();
+      // default resolved config keeps boolean false for wire-format compatibility
+      assert_eq!(config_value["wrapUnspacedScripts"], serde_json::json!(false));
+
       config_value["wrapUnspacedScripts"] = serde_json::from_str(json).unwrap();
       let config: Configuration = serde_json::from_value(config_value).unwrap();
       assert_eq!(config.wrap_unspaced_scripts, expected);
+
+      let reserialized = serde_json::to_value(&config).unwrap();
+      assert_eq!(reserialized["wrapUnspacedScripts"], expected_serialized);
+      let round_tripped_config: Configuration = serde_json::from_value(reserialized).unwrap();
+      assert_eq!(round_tripped_config.wrap_unspaced_scripts, expected);
     }
 
     assert!(serde_json::from_str::<WrapUnspacedScripts>("\"bogus\"").is_err());

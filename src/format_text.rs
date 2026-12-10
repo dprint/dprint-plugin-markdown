@@ -524,6 +524,212 @@ not  code
     }
   }
 
+  #[test]
+  fn wrap_unspaced_scripts_always_preserves_existing_break_before_closing_punctuation() {
+    let pool = ArenaPool::new();
+    let input = "日本語\n。テスト\n";
+
+    // Under `true` / `Always`, an existing dropped source newline remains a
+    // `PossibleNewLine` unconditionally (matching pre-existing boolean behavior).
+    for mode in [WrapUnspacedScripts::from(true), WrapUnspacedScripts::Always] {
+      let config = ConfigurationBuilder::new()
+        .text_wrap(TextWrap::Always)
+        .line_width(6)
+        .wrap_unspaced_scripts(mode)
+        .build();
+      let first_pass = format_text(input, &config, &pool, |_, _, _| Ok(None))
+        .unwrap()
+        .unwrap_or_else(|| input.to_string());
+      assert_eq!(first_pass, "日本語\n。テス\nト\n", "first pass for {mode:?}");
+
+      let second_pass = format_text(&first_pass, &config, &pool, |_, _, _| Ok(None)).unwrap();
+      assert_eq!(second_pass, None, "second pass should be idempotent for {mode:?}");
+    }
+
+    // Under `Punctuation`, the pre-existing break before closing punctuation is
+    // dropped and the line wraps after `。` instead.
+    let punctuation_config = ConfigurationBuilder::new()
+      .text_wrap(TextWrap::Always)
+      .line_width(6)
+      .wrap_unspaced_scripts(WrapUnspacedScripts::Punctuation)
+      .build();
+    let first_pass = format_text(input, &punctuation_config, &pool, |_, _, _| Ok(None))
+      .unwrap()
+      .unwrap_or_else(|| input.to_string());
+    assert_eq!(first_pass, "日本語。\nテスト\n");
+
+    let second_pass = format_text(&first_pass, &punctuation_config, &pool, |_, _, _| Ok(None)).unwrap();
+    assert_eq!(second_pass, None);
+  }
+
+  #[test]
+  fn wrap_unspaced_scripts_punctuation_idempotency_edge_cases() {
+    let cases = [
+      // Inline delimiters adjacent to clause punctuation and mid-word breaks
+      (
+        "emphasis after clause punctuation break normalizes asterisk to underscore",
+        TextWrap::Always,
+        20,
+        "这是一段很长的中文，\n*强调文字*。\n",
+        "这是一段很长的中文，\n_强调文字_。\n",
+      ),
+      (
+        "emphasis rejoined after mid-word break keeps asterisk delimiter",
+        TextWrap::Always,
+        20,
+        "这是一段很长的中文\n*强调文字*。\n",
+        "这是一段很长的中文*强调文字*。\n",
+      ),
+      (
+        "emphasis after clause break followed by mid-word break switches underscore to asterisk",
+        TextWrap::Always,
+        20,
+        "这是一段很长的中文，\n_强调文字_\n下一句话。\n",
+        "这是一段很长的中文，\n*强调文字*下一句话。\n",
+      ),
+      (
+        "strong decoration ending with punctuation keeps space on join",
+        TextWrap::Always,
+        40,
+        "这是一段中文，**强调文字，**\n下一句话。\n",
+        "这是一段中文，**强调文字，** 下一句话。\n",
+      ),
+      // Nested inline nodes
+      (
+        "nested strong and emphasis wraps inside innermost text at punctuation",
+        TextWrap::Always,
+        20,
+        "**这是很长的粗体句子，_里面还有斜体，继续写。_**\n",
+        "**这是很长的粗体句子，_里面还有斜体，\n继续写。_**\n",
+      ),
+      (
+        "inline link ending in clause punctuation keeps break point",
+        TextWrap::Always,
+        20,
+        "[这是一段链接文字。](https://example.com)\n下一句也很长。\n",
+        "[这是一段链接文字。](https://example.com)\n下一句也很长。\n",
+      ),
+      (
+        "code span ending in clause punctuation keeps break point",
+        TextWrap::Always,
+        20,
+        "`这是一段代码文字。`\n下一句也很长。\n",
+        "`这是一段代码文字。`\n下一句也很长。\n",
+      ),
+      (
+        "inline link after clause punctuation break stays wrapped while trailing text rejoins",
+        TextWrap::Always,
+        20,
+        "这是一段很长的中文，\n[链接文字](https://example.com)\n下一句。\n",
+        "这是一段很长的中文，\n[链接文字](https://example.com)下一句。\n",
+      ),
+      // Kinsoku boundaries (consecutive closing marks, opening brackets, small kana, prolonged sound, middle dot)
+      (
+        "consecutive closing marks stay attached and break only after outermost mark",
+        TextWrap::Always,
+        20,
+        "これは長い説明です（詳しくはこちらを参照してください。）次の文章が続きます。\n",
+        "これは長い説明です（詳しくはこちらを参照してください。）\n次の文章が続きます。\n",
+      ),
+      (
+        "pre-existing break after opening bracket rejoins and wraps after closing punctuation",
+        TextWrap::Always,
+        16,
+        "これは「\nテスト」です。次の文です。\n",
+        "これは「テスト」\nです。\n次の文です。\n",
+      ),
+      (
+        "kinsoku small kana, prolonged sound, and middle dot never start a line",
+        TextWrap::Always,
+        16,
+        "テストです。っあー・次の文章を書きます。\n",
+        "テストです。っあー・次の文章を書きます。\n",
+      ),
+      // U+3000 ideographic space boundaries
+      (
+        "clause punctuation followed by ideographic space U+3000 wraps cleanly and is idempotent",
+        TextWrap::Always,
+        20,
+        "这是一段很长的中文，\u{3000}用来测试全角空格换行。\n",
+        "这是一段很长的中文，\n\u{3000}用来测试全角空格换行。\n",
+      ),
+      (
+        "pre-existing break after ideographic space U+3000 rejoins under Always",
+        TextWrap::Always,
+        20,
+        "这是一段很长的中文\u{3000}\n用来测试全角空格换行。\n",
+        "这是一段很长的中文\u{3000}用来测试全角空格换行。\n",
+      ),
+      // Block-start-sensitive text after clause punctuation (with and without space)
+      (
+        "block-start list marker after space stays off line start",
+        TextWrap::Always,
+        20,
+        "这是一段很长的中文， - 列表项内容\n",
+        "这是一段很长的中文， -\n列表项内容\n",
+      ),
+      (
+        "block-start ordered list marker after space stays off line start",
+        TextWrap::Always,
+        20,
+        "这是一段很长的中文， 1. 列表项内容\n",
+        "这是一段很长的中文， 1.\n列表项内容\n",
+      ),
+      (
+        "block-start blockquote marker after space stays off line start",
+        TextWrap::Always,
+        20,
+        "这是一段很长的中文， > 引用内容\n",
+        "这是一段很长的中文， >\n引用内容\n",
+      ),
+      (
+        "block-start heading marker after space stays off line start",
+        TextWrap::Always,
+        20,
+        "这是一段很长的中文， # 标题内容\n",
+        "这是一段很长的中文， #\n标题内容\n",
+      ),
+      (
+        "block-start thematic break after space stays off line start",
+        TextWrap::Always,
+        20,
+        "这是一段很长的中文， ---\n",
+        "这是一段很长的中文， ---\n",
+      ),
+      (
+        "block-start markers directly after clause punctuation do not break into block starts",
+        TextWrap::Always,
+        20,
+        "这是一段很长的中文，- 列表项内容\n\n这是一段很长的中文，1. 列表项内容\n\n这是一段很长的中文，# 标题内容\n",
+        "这是一段很长的中文，-\n列表项内容\n\n这是一段很长的中文，1.\n列表项内容\n\n这是一段很长的中文，#\n标题内容\n",
+      ),
+      // MaintainAndWrap preserves existing breaks while wrapping nested inline text and U+3000 after punctuation
+      (
+        "maintainAndWrap wraps nested inline text and U+3000 while preserving manual breaks",
+        TextWrap::MaintainAndWrap,
+        20,
+        "**这是很长的粗体句子，第二句在粗体里面。**\n这是一段很长的中文，\u{3000}第二句。\n手动\n换行。\n",
+        "**这是很长的粗体句子，\n第二句在粗体里面。**\n这是一段很长的中文，\n\u{3000}第二句。\n手动\n换行。\n",
+      ),
+    ];
+
+    let pool = ArenaPool::new();
+    for (name, text_wrap, line_width, input, expected) in cases {
+      let config = ConfigurationBuilder::new()
+        .text_wrap(text_wrap)
+        .line_width(line_width)
+        .wrap_unspaced_scripts(WrapUnspacedScripts::Punctuation)
+        .build();
+      let first_pass = format_text(input, &config, &pool, |_, _, _| Ok(None))
+        .unwrap()
+        .unwrap_or_else(|| input.to_string());
+      assert_eq!(first_pass, expected, "first pass failed for case: {name}");
+
+      let second_pass = format_text(&first_pass, &config, &pool, |_, _, _| Ok(None)).unwrap();
+      assert_eq!(second_pass, None, "second pass was not idempotent for case: {name}");
+    }
+  }
+
   /// A configuration that fails a file for an error a code block's plugin runs
   /// into.
   fn raise_errors_config() -> Configuration {

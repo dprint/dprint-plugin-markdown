@@ -66,7 +66,12 @@ impl ConfigurationBuilder {
   /// WebKit render such a break as a space.
   /// Default: `WrapUnspacedScripts::Never`
   pub fn wrap_unspaced_scripts(&mut self, value: impl Into<WrapUnspacedScripts>) -> &mut Self {
-    self.insert("wrapUnspacedScripts", value.into().to_string().into())
+    let value = match value.into() {
+      WrapUnspacedScripts::Never => false.into(),
+      WrapUnspacedScripts::Punctuation => "punctuation".into(),
+      WrapUnspacedScripts::Always => true.into(),
+    };
+    self.insert("wrapUnspacedScripts", value)
   }
 
   /// Whether to break a line within a code span when wrapping text. When off,

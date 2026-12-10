@@ -4016,20 +4016,25 @@ fn get_unspaced_script_newline_wrapping<'a>(
     return Signal::NewLine.into_print_items(context.arena);
   }
   match context.configuration.text_wrap {
-    // the line may still be broken where it was if the configured mode permits
-    // breaking between these characters; otherwise the break is dropped so the
-    // characters join back together without introducing a space
-    TextWrap::Always if !context.is_text_wrap_disabled() => {
-      if matches!(
-        (last_node.last_read_char(), node.first_read_char()),
-        (Some(last), Some(next))
-          if can_break_between_unspaced_script_chars(context.configuration.wrap_unspaced_scripts, last, next)
-      ) {
-        Signal::PossibleNewLine.into_print_items(context.arena)
-      } else {
-        PrintItems::new(context.arena)
+    // the line may still be broken where it was, since the break isn't read
+    // as anything either way; in `Punctuation` mode, only keep it as a wrap
+    // point where clause punctuation permits breaking so mid-word breaks
+    // reflow cleanly
+    TextWrap::Always if !context.is_text_wrap_disabled() => match context.configuration.wrap_unspaced_scripts {
+      WrapUnspacedScripts::Always => Signal::PossibleNewLine.into_print_items(context.arena),
+      WrapUnspacedScripts::Punctuation => {
+        if matches!(
+          (last_node.last_read_char(), node.first_read_char()),
+          (Some(last), Some(next))
+            if can_break_between_unspaced_script_chars(WrapUnspacedScripts::Punctuation, last, next)
+        ) {
+          Signal::PossibleNewLine.into_print_items(context.arena)
+        } else {
+          PrintItems::new(context.arena)
+        }
       }
-    }
+      WrapUnspacedScripts::Never => unreachable!(),
+    },
     // the break stands for nothing, so it is dropped rather than written as
     // the space an end of sentence takes where newlines are forced off
     TextWrap::Sentence if ends_sentence && !context.is_text_wrap_disabled() => {

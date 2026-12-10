@@ -171,8 +171,7 @@ generate_str_to_from![
 
 /// How to wrap a script written without spaces between its words, such as
 /// Chinese or Japanese.
-#[derive(Clone, PartialEq, Eq, Copy, Debug, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, PartialEq, Eq, Copy, Debug, Default)]
 pub enum WrapUnspacedScripts {
   /// Leaves a run of an unspaced script on one line, however long it runs, and
   /// keeps any line break written within one where it was (default).
@@ -199,6 +198,19 @@ impl From<bool> for WrapUnspacedScripts {
       Self::Always
     } else {
       Self::Never
+    }
+  }
+}
+
+impl Serialize for WrapUnspacedScripts {
+  fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+  where
+    S: serde::Serializer,
+  {
+    match self {
+      Self::Never => serializer.serialize_bool(false),
+      Self::Punctuation => serializer.serialize_str("punctuation"),
+      Self::Always => serializer.serialize_bool(true),
     }
   }
 }
