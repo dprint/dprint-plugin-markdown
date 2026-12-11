@@ -20,3 +20,26 @@
 これは文です。
 Then English.
 続き。
+
+!! should treat an ideographic space as non-unspaced for breaks and sentences !!
+日本語
+　日本語です。
+
+日本語　
+日本語です。
+
+これは文です。
+　次の文です。
+
+これは文です。 　次の文です。
+
+[expect]
+日本語 　日本語です。
+
+日本語　 日本語です。
+
+これは文です。
+　次の文です。
+
+これは文です。
+　次の文です。

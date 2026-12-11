@@ -1,0 +1,87 @@
+~~ lineWidth: 20, textWrap: maintainAndWrap, wrapUnspacedScripts: true ~~
+!! should stay idempotent when wrapping next to a text decoration !!
+一二三四五六七八九十*強調*
+
+text text text *強*一二三四五
+
+[expect]
+一二三四五六七八九
+十*強調*
+
+text text text
+*強*一二三四五
+
+!! should wrap cleanly around a link and keep the inserted breaks !!
+一二三四五六七八九十[リンク](https://example.com)一二三
+
+[expect]
+一二三四五六七八九十
+[リンク](https://example.com)
+一二三
+
+!! should stay idempotent with nested decorations, links, and code spans !!
+**一二三四五六七八九十*強調*一二三**
+
+**text text text *強*一二三四五**
+
+**一二三四五六七八九十[リンク](https://example.com)一二三**
+
+*一二三四五六七八九十[リンク](https://example.com)一二三*
+
+一二三四五六七八九十[*強調*](https://example.com)一二三
+
+一二三四五六七八九十[日本語*強調*](https://example.com)一二三
+
+一二三四五六七八九十*一二三[リンク](https://example.com)*
+
+**一二三四五六七八九十`コード`一二三**
+
+[expect]
+**一二三四五六七八九
+十*強調*一二三**
+
+**text text text
+*強*一二三四五**
+
+**一二三四五六七八九
+十
+[リンク](https://example.com)
+一二三**
+
+_一二三四五六七八九
+十
+[リンク](https://example.com)
+一二三_
+
+一二三四五六七八九十
+[_強調_](https://example.com)
+一二三
+
+一二三四五六七八九十
+[日本語*強調*](https://example.com)
+一二三
+
+一二三四五六七八九
+十*一二三
+[リンク](https://example.com)*
+
+**一二三四五六七八九
+十`コード`一二三**
+
+!! should treat an ideographic space as non-unspaced when wrapping and keeping breaks !!
+一二三四五六七八九十　一二三四五
+
+一二三四五六七八 　一二三四五六七八
+
+日本語
+　日本語
+
+[expect]
+一二三四五六七八九
+十　一二三四五
+
+一二三四五六七八
+　一二三四五六七八
+
+日本語
+　日本語
