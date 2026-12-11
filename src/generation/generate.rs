@@ -3640,9 +3640,18 @@ fn gen_metadata_block<'a>(node: &MetadataBlock<'a>, context: &mut Context<'a>) -
   items.push_sc(delimiter);
   items.push_signal(Signal::NewLine);
   match node.kind {
+    MetadataBlockKind::YamlStyle if context.configuration.front_matter_skip_format => {
+      let bytes = node.text.as_bytes();
+      let text = if memchr::memchr_iter(b'\r', bytes).any(|index| bytes.get(index + 1) != Some(&b'\n')) {
+        context.alloc_str(&node.text.replace("\r\n", "\n").replace('\r', "\n"))
+      } else {
+        node.text
+      };
+      items.extend(ir_helpers::gen_from_string(context.arena, text));
+    }
     MetadataBlockKind::YamlStyle => {
       let formatted = Some(node.span)
-        .filter(|span| !context.configuration.front_matter_skip_format && context.is_in_code_block_range(*span))
+        .filter(|span| context.is_in_code_block_range(*span))
         .and_then(|_| context.format_text("yaml", node.text).ok().flatten());
       let text = match formatted {
         Some(text) => context.alloc_str(&trim_line_ends(text.trim_end_matches(WHITESPACE))),
