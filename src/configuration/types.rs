@@ -12,12 +12,12 @@ pub struct Configuration {
   pub line_width: u32,
   pub new_line_kind: NewLineKind,
   pub text_wrap: TextWrap,
-  /// Whether to break a line between the characters of a script written
-  /// without spaces between its words, such as Chinese or Japanese, when
-  /// wrapping text. Off by default, since Chromium and WebKit render such a
-  /// break as a space, unlike Firefox, so a break the formatter wrote would
-  /// show up in the rendered text for most readers.
-  pub wrap_unspaced_scripts: bool,
+  /// How to break a line within a script written without spaces between its
+  /// words, such as Chinese or Japanese, when wrapping text. Off (`Never`) by
+  /// default, since Chromium and WebKit render such a break as a space, unlike
+  /// Firefox, so a break the formatter wrote would show up in the rendered text
+  /// for most readers.
+  pub wrap_unspaced_scripts: WrapUnspacedScripts,
   /// Whether to break a line within a code span when wrapping text. On by
   /// default. When off, a code span is left on one line, however long it runs,
   /// so that the command or path it holds reads whole in the source, where it
@@ -167,6 +167,92 @@ generate_str_to_from![
   [MaintainAndWrap, "maintainAndWrap"],
   [Never, "never"],
   [Sentence, "sentence"]
+];
+
+/// How to wrap a script written without spaces between its words, such as
+/// Chinese or Japanese.
+#[derive(Clone, PartialEq, Eq, Copy, Debug, Default)]
+pub enum WrapUnspacedScripts {
+  /// Leaves a run of an unspaced script on one line, however long it runs, and
+  /// keeps any line break written within one where it was (default).
+  #[default]
+  Never,
+  /// Breaks only after fullwidth/halfwidth CJK clause punctuation and closing
+  /// brackets or quotes, avoiding mid-word breaks.
+  Punctuation,
+  /// Breaks between any characters of an unspaced script where line-breaking
+  /// rules permit.
+  Always,
+}
+
+impl WrapUnspacedScripts {
+  /// Whether unspaced script wrapping is enabled (`Punctuation` or `Always`).
+  pub(crate) fn is_enabled(self) -> bool {
+    self != Self::Never
+  }
+}
+
+impl From<bool> for WrapUnspacedScripts {
+  fn from(value: bool) -> Self {
+    if value {
+      Self::Always
+    } else {
+      Self::Never
+    }
+  }
+}
+
+impl Serialize for WrapUnspacedScripts {
+  fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+  where
+    S: serde::Serializer,
+  {
+    match self {
+      Self::Never => serializer.serialize_bool(false),
+      Self::Punctuation => serializer.serialize_str("punctuation"),
+      Self::Always => serializer.serialize_bool(true),
+    }
+  }
+}
+
+impl<'de> Deserialize<'de> for WrapUnspacedScripts {
+  fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+  where
+    D: serde::Deserializer<'de>,
+  {
+    struct WrapUnspacedScriptsVisitor;
+
+    impl serde::de::Visitor<'_> for WrapUnspacedScriptsVisitor {
+      type Value = WrapUnspacedScripts;
+
+      fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+        formatter.write_str("a boolean or \"never\", \"punctuation\", or \"always\"")
+      }
+
+      fn visit_bool<E>(self, value: bool) -> Result<Self::Value, E>
+      where
+        E: serde::de::Error,
+      {
+        Ok(value.into())
+      }
+
+      fn visit_str<E>(self, value: &str) -> Result<Self::Value, E>
+      where
+        E: serde::de::Error,
+      {
+        value.parse().map_err(E::custom)
+      }
+    }
+
+    deserializer.deserialize_any(WrapUnspacedScriptsVisitor)
+  }
+}
+
+generate_str_to_from![
+  WrapUnspacedScripts,
+  [Never, "never"],
+  [Punctuation, "punctuation"],
+  [Always, "always"]
 ];
 
 /// The character to use for emphasis/italics.

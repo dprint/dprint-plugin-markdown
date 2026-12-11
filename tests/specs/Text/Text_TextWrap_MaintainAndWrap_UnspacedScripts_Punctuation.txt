@@ -1,0 +1,18 @@
+~~ lineWidth: 20, textWrap: maintainAndWrap, wrapUnspacedScripts: punctuation ~~
+!! should wrap long lines only after clause punctuation while maintaining existing breaks !!
+这是一段很长的中文，用来测试在标点处换行，而不会在词语中间断开。
+短行。
+
+[expect]
+这是一段很长的中文，
+用来测试在标点处换行，
+而不会在词语中间断开。
+短行。
+
+!! should keep a long unpunctuated line whole and maintain existing breaks !!
+这是一段完全没有标点符号的超长中文段落
+第二行内容
+
+[expect]
+这是一段完全没有标点符号的超长中文段落
+第二行内容

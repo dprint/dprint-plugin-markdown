@@ -367,7 +367,7 @@ fn drops_break_between(last_node: &Node, node: &Node, context: &Context) -> bool
 /// nodes couldn't be drawn together (ex. two decorations whose delimiters would
 /// run into each other).
 fn keeps_break_between(last_node: &Node, node: &Node, context: &Context) -> bool {
-  !context.configuration.wrap_unspaced_scripts
+  !context.configuration.wrap_unspaced_scripts.is_enabled()
     && !context.configuration.text_wrap.keeps_line_breaks()
     && last_node.ends_with_unspaced_script()
     && node.starts_with_unspaced_script()
@@ -495,6 +495,8 @@ fn gen_nodes_within_breaks<'a>(nodes: &[Node<'a>], context: &mut Context<'a>) ->
                 items.push_signal(Signal::NewLine);
               } else if context.drops_break_before(node.span().start) {
                 items.extend(get_unspaced_script_newline_wrapping(
+                  last_node,
+                  node,
                   context,
                   sentence_ends_between(last_node, node, context),
                 ));
@@ -1621,7 +1623,7 @@ fn gen_str<'a>(text: &'a str, text_start: Option<usize>, context: &mut Context<'
         last_char: None,
         last_word_ends_with_backslash: false,
         current_word: None,
-        writes_words_as_they_are: !context.configuration.wrap_unspaced_scripts && !has_tab(text),
+        writes_words_as_they_are: !context.configuration.wrap_unspaced_scripts.is_enabled() && !has_tab(text),
         context,
       }
     }
@@ -2604,6 +2606,32 @@ fn gen_word_with_sentence_breaks<'a>(arena: &'a Arena, word: &'a str) -> PrintIt
   }
 }
 
+/// Whether a line can be broken between the two characters under the configured
+/// `wrapUnspacedScripts` mode.
+///
+/// Both characters must belong to a script written without spaces, and neither
+/// may be a mark that has to stay with the character beside it. In
+/// `Punctuation` mode, breaks are restricted to positions right after clause
+/// punctuation or closing brackets/quotes.
+fn can_break_between_unspaced_script_chars(mode: WrapUnspacedScripts, last: char, next: char) -> bool {
+  match mode {
+    WrapUnspacedScripts::Never => false,
+    WrapUnspacedScripts::Punctuation => {
+      utils::is_unspaced_script(last)
+        && utils::is_unspaced_script(next)
+        && utils::breaks_unspaced_clause_after(last)
+        && !utils::forbids_line_break_after(last)
+        && !utils::forbids_line_break_before(next)
+    }
+    WrapUnspacedScripts::Always => {
+      utils::is_unspaced_script(last)
+        && utils::is_unspaced_script(next)
+        && !utils::forbids_line_break_after(last)
+        && !utils::forbids_line_break_before(next)
+    }
+  }
+}
+
 /// Writes the word, breaking it up where a line can be broken within a script
 /// written without spaces between its words.
 ///
@@ -2612,12 +2640,12 @@ fn gen_word_with_sentence_breaks<'a>(arena: &'a Arena, word: &'a str) -> PrintIt
 /// break with one of its characters on either side can be written: anywhere
 /// else the break would be read back as a space that wasn't written.
 ///
-/// This is only done when `wrapUnspacedScripts` is on. A break between two
+/// This is only done when `wrapUnspacedScripts` is enabled. A break between two
 /// such characters reads as nothing per the CSS Text spec, but Chromium and
 /// WebKit render it as a space, so by default the run is left whole rather
 /// than have a break the formatter wrote show up in the rendered text.
 fn gen_word_with_unspaced_script_breaks<'a>(word: &'a str, context: &Context<'a>) -> PrintItems<'a> {
-  if !context.configuration.wrap_unspaced_scripts {
+  if !context.configuration.wrap_unspaced_scripts.is_enabled() {
     return gen_text_with_tabs(context.arena, word);
   }
   if context.configuration.text_wrap == TextWrap::Sentence && !context.is_text_wrap_disabled() {
@@ -2627,11 +2655,12 @@ fn gen_word_with_unspaced_script_breaks<'a>(word: &'a str, context: &Context<'a>
     return gen_text_with_tabs(context.arena, word);
   }
 
+  let mode = context.configuration.wrap_unspaced_scripts;
   let mut items = PrintItems::new(context.arena);
   let mut segment_start = 0;
   let mut last_char: Option<char> = None;
   for (index, character) in word.char_indices() {
-    if matches!(last_char, Some(last) if breaks_between(last, character)) {
+    if matches!(last_char, Some(last) if can_break_between_unspaced_script_chars(mode, last, character)) {
       items.extend(gen_text_with_tabs(context.arena, &word[segment_start..index]));
       items.push_signal(Signal::PossibleNewLine);
       segment_start = index;
@@ -2640,17 +2669,7 @@ fn gen_word_with_unspaced_script_breaks<'a>(word: &'a str, context: &Context<'a>
   }
   items.extend(gen_text_with_tabs(context.arena, &word[segment_start..]));
 
-  return items;
-
-  /// Whether a line can be broken between the two characters, which needs both
-  /// to belong to a script written without spaces, and neither to be a mark
-  /// that has to stay with the character beside it.
-  fn breaks_between(last: char, next: char) -> bool {
-    utils::is_unspaced_script(last)
-      && utils::is_unspaced_script(next)
-      && !utils::forbids_line_break_after(last)
-      && !utils::forbids_line_break_before(next)
-  }
+  items
 }
 
 /// Writes out text, sending any tab it has as a signal, since the printer
@@ -3980,12 +3999,17 @@ fn holds_the_same_kind(nodes: &[Node], kind: TextDecorationKind) -> bool {
 /// a script written without spaces between its words, where the break isn't
 /// rendered as a space and so is dropped rather than turned into one.
 ///
-/// Unless `wrapUnspacedScripts` is on the break is kept where it was written,
-/// whatever the wrap mode. Chromium and WebKit render it as a space where the
-/// spec and Firefox render nothing, so moving or dropping it would change what
-/// those readers see, the same as writing a new one would.
-fn get_unspaced_script_newline_wrapping<'a>(context: &Context<'a>, ends_sentence: bool) -> PrintItems<'a> {
-  if !context.configuration.wrap_unspaced_scripts {
+/// Unless `wrapUnspacedScripts` is enabled the break is kept where it was
+/// written, whatever the wrap mode. Chromium and WebKit render it as a space
+/// where the spec and Firefox render nothing, so moving or dropping it would
+/// change what those readers see, the same as writing a new one would.
+fn get_unspaced_script_newline_wrapping<'a>(
+  last_node: &Node<'a>,
+  node: &Node<'a>,
+  context: &Context<'a>,
+  ends_sentence: bool,
+) -> PrintItems<'a> {
+  if !context.configuration.wrap_unspaced_scripts.is_enabled() {
     // where newlines are being forced off (ex. within a heading) the printer
     // drops this one, which is what should take the place of a break that read
     // as nothing anyway
@@ -3993,8 +4017,24 @@ fn get_unspaced_script_newline_wrapping<'a>(context: &Context<'a>, ends_sentence
   }
   match context.configuration.text_wrap {
     // the line may still be broken where it was, since the break isn't read
-    // as anything either way
-    TextWrap::Always if !context.is_text_wrap_disabled() => Signal::PossibleNewLine.into_print_items(context.arena),
+    // as anything either way; in `Punctuation` mode, only keep it as a wrap
+    // point where clause punctuation permits breaking so mid-word breaks
+    // reflow cleanly
+    TextWrap::Always if !context.is_text_wrap_disabled() => match context.configuration.wrap_unspaced_scripts {
+      WrapUnspacedScripts::Always => Signal::PossibleNewLine.into_print_items(context.arena),
+      WrapUnspacedScripts::Punctuation => {
+        if matches!(
+          (last_node.last_read_char(), node.first_read_char()),
+          (Some(last), Some(next))
+            if can_break_between_unspaced_script_chars(WrapUnspacedScripts::Punctuation, last, next)
+        ) {
+          Signal::PossibleNewLine.into_print_items(context.arena)
+        } else {
+          PrintItems::new(context.arena)
+        }
+      }
+      WrapUnspacedScripts::Never => unreachable!(),
+    },
     // the break stands for nothing, so it is dropped rather than written as
     // the space an end of sentence takes where newlines are forced off
     TextWrap::Sentence if ends_sentence && !context.is_text_wrap_disabled() => {
