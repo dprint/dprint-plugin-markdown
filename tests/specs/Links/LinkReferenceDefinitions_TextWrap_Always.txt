@@ -58,3 +58,31 @@ Some text\
 [info]: Signals
 rendered directly in
 JSX.
+
+!! should not end a paragraph's first line within a code span after what reads as a definition's destination !!
+[a]: x`foo barbazquxquux` rendered directly in JSX.
+
+[expect]
+[a]:
+x`foo barbazquxquux`
+rendered directly in
+JSX.
+
+!! should not end a paragraph's first line within a code span the destination begins with !!
+[a]: `foo barbazquxquux` rendered directly in JSX.
+
+[expect]
+[a]:
+`foo barbazquxquux`
+rendered directly in
+JSX.
+
+!! should not end a paragraph's first line after what reads as a definition's destination when the text ends with a literal backslash !!
+[a]: bbbbbbbbbbbb cccc\  
+rendered directly in JSX.
+
+[expect]
+[a]:
+bbbbbbbbbbbb cccc\\\
+rendered directly in
+JSX.

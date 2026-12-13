@@ -663,6 +663,16 @@ impl<'a> Context<'a> {
     self.definition_ends.contains(&position)
   }
 
+  /// Whether a space within the span can't be written as a line break, which
+  /// would leave the paragraph's first line reading as a link reference
+  /// definition.
+  pub fn has_definition_end_within(&self, span: Span) -> bool {
+    self
+      .definition_ends
+      .iter()
+      .any(|end| span.start < *end && *end < span.end)
+  }
+
   /// The text from `start` through to the end of the block being written,
   /// which is how far a line of it can run on.
   pub fn text_from(&self, start: usize, fallback_end: usize) -> &str {
