@@ -542,6 +542,10 @@ fn gen_nodes_within_breaks<'a>(nodes: &[Node<'a>], context: &mut Context<'a>) ->
                   // the node before can't end a line, where its backslash
                   // would be read as a hard break
                   items.push_space();
+                } else if context.is_definition_end(last_node.span().end) {
+                  // the line would end where the paragraph's first line reads
+                  // as a link reference definition
+                  items.push_space();
                 } else {
                   items.extend(get_space_or_newline_based_on_config(
                     context,
@@ -861,8 +865,65 @@ fn gen_paragraph<'a>(paragraph: &Paragraph<'a>, position: NodePosition, context:
     ParagraphEscapes {
       block_starts,
       line_starts,
+      definition_ends: definition_ends(paragraph, context),
       end: paragraph.span.end,
     }
+  }
+
+  /// Where the spaces sit that a line break written in place of would leave
+  /// the paragraph's first line reading as a link reference definition, which
+  /// the paragraph only isn't because of the text after the definition on
+  /// that line (ex. the space after `/url` in `[name]: /url more`).
+  fn definition_ends(paragraph: &Paragraph, context: &Context) -> Vec<usize> {
+    let file_text = context.file_text;
+    let Some(first) = paragraph.children.first() else {
+      return Vec::new();
+    };
+    // nothing else can begin a definition, and only where spaces are written
+    // as line breaks can one be wrapped into
+    let source = &file_text[first.span().start..paragraph.span.end];
+    if !breaks_lines_at_spaces(context) || !crate::parser::begins_with_definition_label(source) {
+      return Vec::new();
+    }
+    // the paragraph's lines are read as one, as they are once they're joined
+    // to be wrapped again, with each line break read as the space it's
+    // written as. `lines` holds where each line's text starts in it, where it
+    // ends there, and where it starts in the file
+    let mut text = String::new();
+    let mut lines: Vec<(usize, usize, usize)> = Vec::new();
+    let mut line_end = None;
+    for child in paragraph.children {
+      match child {
+        Node::SoftBreak(_) => {
+          text.push(' ');
+          line_end = None;
+        }
+        Node::HardBreak(_) => break,
+        _ => {
+          // the text between the nodes of a line is copied along with them
+          let start = match line_end {
+            Some(end) => end,
+            None => {
+              lines.push((text.len(), text.len(), child.span().start));
+              child.span().start
+            }
+          };
+          text.push_str(&file_text[start..child.span().end]);
+          lines.last_mut().unwrap().1 = text.len();
+          line_end = Some(child.span().end);
+        }
+      }
+    }
+    crate::parser::link_reference_definition_ends(&text)
+      .into_iter()
+      .flatten()
+      .filter_map(|end| {
+        // where a line of the file ends, the definition would have been read
+        // as one already, so only the ends within a line's text count
+        let (text_start, _, file_start) = lines.iter().find(|(start, stop, _)| (*start..*stop).contains(&end))?;
+        Some(file_start + end - text_start)
+      })
+      .collect()
   }
 
   /// How to escape text written at the start of a line that would be read as
@@ -1668,6 +1729,11 @@ fn gen_str<'a>(text: &'a str, text_start: Option<usize>, context: &mut Context<'
       if self.last_word_ends_with_backslash {
         // the word before this one can't end a line, where its backslash
         // would be read as a hard break
+        return space(self.context.arena);
+      }
+      if matches!(self.text_start, Some(start) if self.context.is_definition_end(start + self.last_word_end)) {
+        // the line would end where the paragraph's first line reads as a link
+        // reference definition
         return space(self.context.arena);
       }
       if self.last_word_start < self.leading_block_words_end && self.is_at_line_start() {

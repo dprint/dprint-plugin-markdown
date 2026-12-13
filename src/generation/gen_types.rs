@@ -102,6 +102,10 @@ pub struct ParagraphEscapes {
   /// Where each bit of text the paragraph writes at the start of a line
   /// starts.
   pub line_starts: LineStarts,
+  /// Where the spaces sit that a line break can't be written in place of,
+  /// since the paragraph's first line would then be read as a link reference
+  /// definition (ex. the space after `/url` in `[name]: /url more`).
+  pub definition_ends: Vec<usize>,
   /// Where the paragraph ends, which bounds how far the text of one of its
   /// lines can run.
   pub end: usize,
@@ -236,6 +240,10 @@ pub struct Context<'a> {
   escaped_block_starts: Vec<BlockStartEscape>,
   /// Where each bit of text written at the start of a line starts.
   line_start_texts: LineStarts,
+  /// Where the spaces sit that can't be written as a line break, since the
+  /// first line of the paragraph being written would then be read as a link
+  /// reference definition.
+  definition_ends: Vec<usize>,
   /// Where the block being written ends, which bounds how far the text of one
   /// of its lines can run.
   block_end: Option<usize>,
@@ -322,6 +330,7 @@ impl<'a> Context<'a> {
       escaped_closing_hashes: None,
       escaped_block_starts: Vec::new(),
       line_start_texts: LineStarts::default(),
+      definition_ends: Vec::new(),
       block_end: None,
       dropped_breaks: Default::default(),
       has_unspaced_script: has_unspaced_script(file_text),
@@ -637,12 +646,21 @@ impl<'a> Context<'a> {
   ) -> T {
     let previous_starts = std::mem::replace(&mut self.escaped_block_starts, escapes.block_starts);
     let previous_line_starts = std::mem::replace(&mut self.line_start_texts, escapes.line_starts);
+    let previous_definition_ends = std::mem::replace(&mut self.definition_ends, escapes.definition_ends);
     let previous_end = self.block_end.replace(escapes.end);
     let result = func(self);
     self.escaped_block_starts = previous_starts;
     self.line_start_texts = previous_line_starts;
+    self.definition_ends = previous_definition_ends;
     self.block_end = previous_end;
     result
+  }
+
+  /// Whether the space at the position can't be written as a line break,
+  /// which would leave the paragraph's first line reading as a link reference
+  /// definition.
+  pub fn is_definition_end(&self, position: usize) -> bool {
+    self.definition_ends.contains(&position)
   }
 
   /// The text from `start` through to the end of the block being written,

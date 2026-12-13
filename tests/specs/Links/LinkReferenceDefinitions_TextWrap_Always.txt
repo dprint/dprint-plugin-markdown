@@ -1,0 +1,60 @@
+~~ lineWidth: 20, textWrap: always ~~
+!! should not end a paragraph's first line after what reads as a definition's destination !!
+[info]: Signals rendered directly in JSX.
+
+[expect]
+[info]:
+Signals rendered
+directly in JSX.
+
+!! should not end a paragraph's first line in a block quote after what reads as a definition's destination !!
+> [info]: Signals can be rendered directly in JSX.
+
+[expect]
+> [info]:
+> Signals can be
+> rendered directly
+> in JSX.
+
+!! should not end a paragraph's first line in a list item after what reads as a definition's destination !!
+- [info]: Signals rendered directly in JSX.
+
+[expect]
+- [info]:
+  Signals rendered
+  directly in JSX.
+
+!! should not end a paragraph's first line after what reads as a definition's title !!
+[a]: /url "a title" rendered directly in JSX.
+
+[expect]
+[a]: /url "a
+title" rendered
+directly in JSX.
+
+!! should not end a paragraph's first line after a destination in pointy brackets !!
+[a]: <https://deno.com> rendered directly.
+
+[expect]
+[a]:
+<https://deno.com> rendered
+directly.
+
+!! should not end a paragraph's first line after a destination written on the line after the label !!
+[info]:
+Signals rendered directly in JSX.
+
+[expect]
+[info]:
+Signals rendered
+directly in JSX.
+
+!! should wrap the text after a hard break like any other !!
+Some text\
+[info]: Signals rendered directly in JSX.
+
+[expect]
+Some text\
+[info]: Signals
+rendered directly in
+JSX.
