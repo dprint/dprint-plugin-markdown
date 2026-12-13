@@ -213,3 +213,13 @@ foo
 [a]: /url
 
 foo
+
+!! should keep text that a title in parentheses holding a parenthesis keeps from being a definition !!
+[a]: /url (ti(tle)
+
+[b]: /url (ti\(tle)
+
+[expect]
+[a]: /url (ti(tle)
+
+[b]: /url "ti\(tle"

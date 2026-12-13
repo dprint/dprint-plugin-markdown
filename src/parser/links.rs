@@ -200,6 +200,9 @@ pub fn match_title<'a>(text: &InlineText<'a>, start: usize) -> Option<(usize, &'
     match byte {
       b'\\' => index = skip_escape(text, index),
       byte if byte == close => return Some((index + 1, text.slice(start + 1, index))),
+      // a title in parentheses only holds a parenthesis that's escaped, so
+      // another one opening makes it no title at all
+      b'(' if close == b')' => return None,
       // a blank line ends the title
       b'\n' if text.byte(index + 1) == Some(b'\n') => return None,
       _ => index += 1,
