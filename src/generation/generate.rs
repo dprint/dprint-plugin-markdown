@@ -874,16 +874,28 @@ fn gen_paragraph<'a>(paragraph: &Paragraph<'a>, position: NodePosition, context:
   /// the paragraph's first line reading as a link reference definition, which
   /// the paragraph only isn't because of the text after the definition on
   /// that line (ex. the space after `/url` in `[name]: /url more`).
-  fn definition_ends(paragraph: &Paragraph, context: &Context) -> Vec<usize> {
+  fn definition_ends(paragraph: &Paragraph, context: &Context) -> DefinitionEnds {
     let file_text = context.file_text;
     let Some(first) = paragraph.children.first() else {
-      return Vec::new();
+      return DefinitionEnds::default();
     };
     // nothing else can begin a definition, and only where spaces are written
     // as line breaks can one be wrapped into
     let source = &file_text[first.span().start..paragraph.span.end];
     if !breaks_lines_at_spaces(context) || !crate::parser::begins_with_definition_label(source) {
-      return Vec::new();
+      return DefinitionEnds::default();
+    }
+    let first_line = paragraph
+      .children
+      .iter()
+      .take_while(|child| !matches!(child, Node::SoftBreak(_) | Node::HardBreak(_)));
+    if paragraph.children.len() == first_line.clone().count() {
+      // a paragraph of a single line is read as the file holds it, and only
+      // the ends before the end of the line count (see below)
+      let line_end = first_line.last().map_or(first.span().end, |child| child.span().end);
+      let line = &file_text[first.span().start..line_end];
+      return crate::parser::link_reference_definition_ends(line)
+        .map(|end| end.filter(|end| *end < line.len()).map(|end| first.span().start + end));
     }
     // the paragraph's lines are read as one, as they are once they're joined
     // to be wrapped again, with each line break read as the space it's
@@ -914,16 +926,13 @@ fn gen_paragraph<'a>(paragraph: &Paragraph<'a>, position: NodePosition, context:
         }
       }
     }
-    crate::parser::link_reference_definition_ends(&text)
-      .into_iter()
-      .flatten()
-      .filter_map(|end| {
-        // where a line of the file ends, the definition would have been read
-        // as one already, so only the ends within a line's text count
-        let (text_start, _, file_start) = lines.iter().find(|(start, stop, _)| (*start..*stop).contains(&end))?;
-        Some(file_start + end - text_start)
-      })
-      .collect()
+    crate::parser::link_reference_definition_ends(&text).map(|end| {
+      // where a line of the file ends, the definition would have been read
+      // as one already, so only the ends within a line's text count
+      let end = end?;
+      let (text_start, _, file_start) = lines.iter().find(|(start, stop, _)| (*start..*stop).contains(&end))?;
+      Some(file_start + end - text_start)
+    })
   }
 
   /// How to escape text written at the start of a line that would be read as
