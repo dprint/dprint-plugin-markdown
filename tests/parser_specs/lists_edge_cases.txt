@@ -1010,3 +1010,169 @@ b
     }
   ]
 }
+[[test]] the text after a task list marker is a paragraph whatever block it would start elsewhere
+- [ ] 1. a
+- [x] - b
+- [ ] # c #
+- [ ] > d
+[[ast]]
+{
+  "kind": "SourceFile",
+  "span": [0, 42],
+  "text": "- [ ] 1. a\n- [x] - b\n- [ ] # c #\n- [ ] > d",
+  "children": [
+    {
+      "kind": "List",
+      "span": [0, 42],
+      "text": "- [ ] 1. a\n- [x] - b\n- [ ] # c #\n- [ ] > d",
+      "markerChar": "-",
+      "listKind": "Bullet",
+      "children": [
+        {
+          "kind": "Item",
+          "span": [0, 10],
+          "text": "- [ ] 1. a",
+          "markerSpan": [0, 1],
+          "marker": {
+            "kind": "TaskListMarker",
+            "span": [2, 5],
+            "text": "[ ]",
+            "isChecked": false
+          },
+          "children": [
+            {
+              "kind": "Paragraph",
+              "span": [6, 10],
+              "text": "1. a",
+              "children": [
+                {
+                  "kind": "Text",
+                  "span": [6, 10],
+                  "text": "1. a"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Item",
+          "span": [11, 20],
+          "text": "- [x] - b",
+          "markerSpan": [11, 12],
+          "marker": {
+            "kind": "TaskListMarker",
+            "span": [13, 16],
+            "text": "[x]",
+            "isChecked": true
+          },
+          "children": [
+            {
+              "kind": "Paragraph",
+              "span": [17, 20],
+              "text": "- b",
+              "children": [
+                {
+                  "kind": "Text",
+                  "span": [17, 20],
+                  "text": "- b"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Item",
+          "span": [21, 32],
+          "text": "- [ ] # c #",
+          "markerSpan": [21, 22],
+          "marker": {
+            "kind": "TaskListMarker",
+            "span": [23, 26],
+            "text": "[ ]",
+            "isChecked": false
+          },
+          "children": [
+            {
+              "kind": "Paragraph",
+              "span": [27, 32],
+              "text": "# c #",
+              "children": [
+                {
+                  "kind": "Text",
+                  "span": [27, 32],
+                  "text": "# c #"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "Item",
+          "span": [33, 42],
+          "text": "- [ ] > d",
+          "markerSpan": [33, 34],
+          "marker": {
+            "kind": "TaskListMarker",
+            "span": [35, 38],
+            "text": "[ ]",
+            "isChecked": false
+          },
+          "children": [
+            {
+              "kind": "Paragraph",
+              "span": [39, 42],
+              "text": "> d",
+              "children": [
+                {
+                  "kind": "Text",
+                  "span": [39, 42],
+                  "text": "> d"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+[[test]] the text after a task list marker can begin with a link reference definition
+- [ ] [a]: /b
+[[ast]]
+{
+  "kind": "SourceFile",
+  "span": [0, 13],
+  "text": "- [ ] [a]: /b",
+  "children": [
+    {
+      "kind": "List",
+      "span": [0, 13],
+      "text": "- [ ] [a]: /b",
+      "markerChar": "-",
+      "listKind": "Bullet",
+      "children": [
+        {
+          "kind": "Item",
+          "span": [0, 13],
+          "text": "- [ ] [a]: /b",
+          "markerSpan": [0, 1],
+          "marker": {
+            "kind": "TaskListMarker",
+            "span": [2, 5],
+            "text": "[ ]",
+            "isChecked": false
+          },
+          "children": [
+            {
+              "kind": "LinkReference",
+              "span": [6, 13],
+              "text": "[a]: /b",
+              "name": "a",
+              "link": "/b"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

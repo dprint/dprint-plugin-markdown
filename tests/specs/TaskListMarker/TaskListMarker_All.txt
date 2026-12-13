@@ -123,3 +123,55 @@
 [expect]
 - [ ] x  
       ***[a](/u)a*
+
+!! should keep the text beside the marker as the task's text whatever it looks like !!
+- [ ] 1. Install the dependencies
+- [ ] 2) Run the tests
+- [x] - Tidy up
+- [ ] * Write the changelog
+- [ ] # Not a heading #
+- [ ] > Not a quote
+
+[expect]
+- [ ] 1. Install the dependencies
+- [ ] 2) Run the tests
+- [x] - Tidy up
+- [ ] * Write the changelog
+- [ ] # Not a heading #
+- [ ] > Not a quote
+
+!! should keep a block below a marker with nothing beside it !!
+- [ ]
+  # Heading
+- [ ]
+  ```sh
+  npm install
+  ```
+- [ ]
+      code
+- [ ]
+  ***
+- [x]
+  - nested
+
+[expect]
+- [ ]
+  # Heading
+- [ ]
+  ```sh
+  npm install
+  ```
+- [ ]
+      code
+- [ ]
+  ***
+- [x]
+  - nested
+
+!! should write a heading the text beside the marker is underlined into below the marker !!
+- [ ] Heading
+  ---
+
+[expect]
+- [ ]
+  ## Heading

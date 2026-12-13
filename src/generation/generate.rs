@@ -850,8 +850,11 @@ fn gen_paragraph<'a>(paragraph: &Paragraph<'a>, position: NodePosition, context:
     // the first line of a paragraph has nothing above it to be read together
     // with, so less of what it holds is markup than on the lines after it --
     // unless it follows a definition, where it holds whatever its position
-    // kept from being a block of its own
-    let mut escape: fn(&str) -> Option<usize> = if position.after_definition {
+    // kept from being a block of its own. Beside a task list marker, which
+    // begins the paragraph, none of it is (ex. the `1.` of `- [ ] 1. step`)
+    let mut escape: fn(&str) -> Option<usize> = if position.after_task_list_marker {
+      |_| None
+    } else if position.after_definition {
       block_start_escape_after_definition
     } else {
       block_start_escape
@@ -3137,14 +3140,30 @@ fn gen_item<'a>(item: &Item<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
 
   if let Some(marker) = &item.marker {
     items.extend(gen_task_list_marker(marker, context));
-    if !item.children.is_empty() {
-      items.push_space();
+    // what follows the marker on its line is read as the text of the
+    // paragraph the marker begins, so anything else the item begins with is
+    // written on the lines below it
+    match item.children.first() {
+      Some(first) if is_task_list_marker_text(first) => {
+        items.push_space();
+        context.mark_after_task_list_marker();
+      }
+      first => {
+        if let Some(first) = first.or(item.sub_lists.first()) {
+          let blank_lines = get_blank_lines_above(first, 0, context);
+          items.extend(get_blank_lines(context.arena, blank_lines));
+          // cmark-gfm only reads a task list marker that has a space after
+          // it, so to it the marker alone is the paragraph `[ ]`, which dashes
+          // directly below would underline into a heading
+          if blank_lines == 0 {
+            context.mark_after_paragraph();
+          }
+        }
+      }
     }
-  }
-
-  // what the item begins with is written beside its marker, unless a blank
-  // line puts it on a line of its own
-  if let Some(first) = item.children.first() {
+  } else if let Some(first) = item.children.first() {
+    // what the item begins with is written beside its marker, unless a blank
+    // line puts it on a line of its own
     if !context.has_leading_blankline(first.span().start) {
       context.mark_marker_beside();
     }
@@ -3336,6 +3355,13 @@ fn gen_task_list_marker<'a>(marker: &TaskListMarker, context: &mut Context<'a>) 
   }
 
   items
+}
+
+/// Whether the node can be written beside a task list marker, which begins a
+/// paragraph: what follows the marker on its line is that paragraph's text, or
+/// the link reference definitions it begins with.
+fn is_task_list_marker_text(node: &Node) -> bool {
+  matches!(node, Node::Paragraph(_) | Node::LinkReference(_)) || is_inline_node(node)
 }
 
 fn gen_horizontal_rule<'a>(_: &HorizontalRule, position: NodePosition, context: &Context<'a>) -> PrintItems<'a> {

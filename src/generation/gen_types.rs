@@ -162,6 +162,10 @@ pub struct NodePosition {
   /// The marker of the list item the node is written directly after, which
   /// takes the place of the indentation its first line would have.
   pub marker: Option<ListItemMarker>,
+  /// Whether the node is written directly after a task list marker, which
+  /// begins a paragraph, so the node's first line reads as text of it whatever
+  /// block it would start elsewhere.
+  pub after_task_list_marker: bool,
   /// Whether a list is written directly above the node, which would take the
   /// indentation of anything indented into its last item.
   pub after_list: bool,
@@ -549,6 +553,12 @@ impl<'a> Context<'a> {
   /// directly after it can tell it will be sitting beside it.
   pub fn mark_marker_beside(&mut self) {
     self.next_position.marker = Some(self.list_marker);
+  }
+
+  /// Marks that a task list marker was just written out, so that what comes
+  /// directly after it can tell it will be read as the text of a paragraph.
+  pub fn mark_after_task_list_marker(&mut self) {
+    self.next_position.after_task_list_marker = true;
   }
 
   /// The marker of the list item being generated.
