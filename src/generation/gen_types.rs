@@ -105,11 +105,16 @@ pub struct ParagraphEscapes {
   /// Where the spaces sit that a line break can't be written in place of,
   /// since the paragraph's first line would then be read as a link reference
   /// definition (ex. the space after `/url` in `[name]: /url more`).
-  pub definition_ends: Vec<usize>,
+  pub definition_ends: DefinitionEnds,
   /// Where the paragraph ends, which bounds how far the text of one of its
   /// lines can run.
   pub end: usize,
 }
+
+/// Where the spaces after a link reference definition's destination and its
+/// title sit, which are the only places a line break can turn a paragraph's
+/// first line into one.
+pub type DefinitionEnds = [Option<usize>; 2];
 
 /// Where each bit of text a paragraph writes at the start of a line starts.
 ///
@@ -243,7 +248,7 @@ pub struct Context<'a> {
   /// Where the spaces sit that can't be written as a line break, since the
   /// first line of the paragraph being written would then be read as a link
   /// reference definition.
-  definition_ends: Vec<usize>,
+  definition_ends: DefinitionEnds,
   /// Where the block being written ends, which bounds how far the text of one
   /// of its lines can run.
   block_end: Option<usize>,
@@ -330,7 +335,7 @@ impl<'a> Context<'a> {
       escaped_closing_hashes: None,
       escaped_block_starts: Vec::new(),
       line_start_texts: LineStarts::default(),
-      definition_ends: Vec::new(),
+      definition_ends: DefinitionEnds::default(),
       block_end: None,
       dropped_breaks: Default::default(),
       has_unspaced_script: has_unspaced_script(file_text),
@@ -660,7 +665,7 @@ impl<'a> Context<'a> {
   /// which would leave the paragraph's first line reading as a link reference
   /// definition.
   pub fn is_definition_end(&self, position: usize) -> bool {
-    self.definition_ends.contains(&position)
+    self.definition_ends.contains(&Some(position))
   }
 
   /// Whether a space within the span can't be written as a line break, which
@@ -670,6 +675,7 @@ impl<'a> Context<'a> {
     self
       .definition_ends
       .iter()
+      .flatten()
       .any(|end| span.start < *end && *end < span.end)
   }
 
