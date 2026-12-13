@@ -212,15 +212,9 @@ pub fn match_title<'a>(text: &InlineText<'a>, start: usize) -> Option<(usize, &'
 /// (ex. `[name]: /url "title"`).
 pub fn match_link_reference_definition<'a>(text: &InlineText<'a>, start: usize) -> Option<(usize, LinkReference<'a>)> {
   let start = skip_spaces(text, start);
-  let (after_label, label) = match_label(text, start)?;
-  if label.trim_matches(WHITESPACE).is_empty() || label.starts_with('^') {
-    return None;
-  }
-  if text.byte(after_label) != Some(b':') {
-    return None;
-  }
+  let (after_colon, label) = match_definition_label(text, start)?;
 
-  let url_start = skip_whitespace_to_next_block(text, after_label + 1)?;
+  let url_start = skip_whitespace_to_next_block(text, after_colon)?;
   let (after_url, url) = match_destination(text, url_start)?;
 
   // a title has to either be on the same line as the destination or be all
@@ -252,6 +246,48 @@ pub fn match_link_reference_definition<'a>(text: &InlineText<'a>, start: usize) 
       title,
     },
   ))
+}
+
+/// Whether the text begins with the `[name]:` a link reference definition
+/// opens with.
+pub fn begins_with_definition_label(text: &str) -> bool {
+  let text = InlineText::from_line(text);
+  match_definition_label(&text, skip_spaces(&text, 0)).is_some()
+}
+
+/// Where a line break would turn the line the text begins with into a link
+/// reference definition, which the text only isn't because of what's written
+/// after the definition on that line (ex. the `more` of `[name]: /url more`):
+/// directly after the destination, and directly after the title when one
+/// follows it.
+///
+/// The text is read as a single line, the way the lines of a paragraph read
+/// once they're joined to be wrapped again.
+pub fn link_reference_definition_ends(text: &str) -> [Option<usize>; 2] {
+  let text = InlineText::from_line(text);
+  let mut ends = [None; 2];
+  let Some((after_colon, _)) = match_definition_label(&text, skip_spaces(&text, 0)) else {
+    return ends;
+  };
+  let Some((after_url, _)) = match_destination(&text, skip_spaces(&text, after_colon)) else {
+    return ends;
+  };
+  ends[0] = Some(after_url);
+  let title_start = skip_spaces(&text, after_url);
+  if title_start > after_url {
+    ends[1] = match_title(&text, title_start).map(|(after_title, _)| after_title);
+  }
+  ends
+}
+
+/// Matches the `[name]:` a link reference definition opens with, returning
+/// the position after the colon and the name.
+fn match_definition_label<'a>(text: &InlineText<'a>, start: usize) -> Option<(usize, &'a str)> {
+  let (after_label, label) = match_label(text, start)?;
+  if label.trim_matches(WHITESPACE).is_empty() || label.starts_with('^') {
+    return None;
+  }
+  (text.byte(after_label) == Some(b':')).then_some((after_label + 1, label))
 }
 
 /// Normalizes a link label the way the CommonMark spec matches them: case

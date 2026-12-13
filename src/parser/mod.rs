@@ -35,6 +35,8 @@ pub use block::starts_block_at_block_start;
 pub use block::starts_block_in_paragraph;
 pub use block::starts_python_markdown_block;
 pub use inline::is_markdown_punctuation;
+pub use links::begins_with_definition_label;
+pub use links::link_reference_definition_ends;
 pub use source::SPACES;
 pub use source::WHITESPACE;
 

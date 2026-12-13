@@ -1,0 +1,7 @@
+~~ textWrap: sentence ~~
+!! should not end a paragraph's first line after a sentence that reads as a definition's destination !!
+> [warn]: Careful! Signals are shared between islands. They update together.
+
+[expect]
+> [warn]: Careful! Signals are shared between islands.
+> They update together.

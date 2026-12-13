@@ -542,6 +542,10 @@ fn gen_nodes_within_breaks<'a>(nodes: &[Node<'a>], context: &mut Context<'a>) ->
                   // the node before can't end a line, where its backslash
                   // would be read as a hard break
                   items.push_space();
+                } else if context.is_definition_end(last_node.span().end) {
+                  // the line would end where the paragraph's first line reads
+                  // as a link reference definition
+                  items.push_space();
                 } else {
                   items.extend(get_space_or_newline_based_on_config(
                     context,
@@ -861,8 +865,65 @@ fn gen_paragraph<'a>(paragraph: &Paragraph<'a>, position: NodePosition, context:
     ParagraphEscapes {
       block_starts,
       line_starts,
+      definition_ends: definition_ends(paragraph, context),
       end: paragraph.span.end,
     }
+  }
+
+  /// Where the spaces sit that a line break written in place of would leave
+  /// the paragraph's first line reading as a link reference definition, which
+  /// the paragraph only isn't because of the text after the definition on
+  /// that line (ex. the space after `/url` in `[name]: /url more`).
+  fn definition_ends(paragraph: &Paragraph, context: &Context) -> Vec<usize> {
+    let file_text = context.file_text;
+    let Some(first) = paragraph.children.first() else {
+      return Vec::new();
+    };
+    // nothing else can begin a definition, and only where spaces are written
+    // as line breaks can one be wrapped into
+    let source = &file_text[first.span().start..paragraph.span.end];
+    if !breaks_lines_at_spaces(context) || !crate::parser::begins_with_definition_label(source) {
+      return Vec::new();
+    }
+    // the paragraph's lines are read as one, as they are once they're joined
+    // to be wrapped again, with each line break read as the space it's
+    // written as. `lines` holds where each line's text starts in it, where it
+    // ends there, and where it starts in the file
+    let mut text = String::new();
+    let mut lines: Vec<(usize, usize, usize)> = Vec::new();
+    let mut line_end = None;
+    for child in paragraph.children {
+      match child {
+        Node::SoftBreak(_) => {
+          text.push(' ');
+          line_end = None;
+        }
+        Node::HardBreak(_) => break,
+        _ => {
+          // the text between the nodes of a line is copied along with them
+          let start = match line_end {
+            Some(end) => end,
+            None => {
+              lines.push((text.len(), text.len(), child.span().start));
+              child.span().start
+            }
+          };
+          text.push_str(&file_text[start..child.span().end]);
+          lines.last_mut().unwrap().1 = text.len();
+          line_end = Some(child.span().end);
+        }
+      }
+    }
+    crate::parser::link_reference_definition_ends(&text)
+      .into_iter()
+      .flatten()
+      .filter_map(|end| {
+        // where a line of the file ends, the definition would have been read
+        // as one already, so only the ends within a line's text count
+        let (text_start, _, file_start) = lines.iter().find(|(start, stop, _)| (*start..*stop).contains(&end))?;
+        Some(file_start + end - text_start)
+      })
+      .collect()
   }
 
   /// How to escape text written at the start of a line that would be read as
@@ -1254,7 +1315,9 @@ fn gen_code<'a>(code: &Code<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
   // always stay attached to it when the text is wrapped
   let mut items = PrintItems::new(context.arena);
   push_code_delimiter(&mut items, backticks, separator, true);
-  if context.configuration.wrap_code_spans {
+  // a line break within the span could also end the paragraph's first line
+  // where it reads as a link reference definition
+  if context.configuration.wrap_code_spans && !context.has_definition_end_within(code.span) {
     items.extend(gen_code_str(text, context));
   } else {
     // the span is never broken to fit the line width, which leaves the text
@@ -1464,11 +1527,12 @@ fn gen_text<'a>(text: &Text<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
   // a backslash at the end of a line is a hard break, and one before the
   // whitespace that ends a line is the text it is -- so the latter is escaped,
   // since that whitespace isn't written back out
-  let (text_str, text_start) = if ends_line_with_literal_backslash(text, context) {
+  let (text_str, text_start, spaces_start) = if ends_line_with_literal_backslash(text, context) {
     let escaped_end = bumpalo::format!(in context.arena.bump(), "{}\\", text.text);
-    (escaped_end.into_bump_str(), None)
+    // the text is still what the file holds up to the backslash added to its end
+    (escaped_end.into_bump_str(), None, Some(text.span.start))
   } else {
-    (text.text, Some(text.span.start))
+    (text.text, Some(text.span.start), Some(text.span.start))
   };
   if let Some(escape) = context.block_start_escape_at(text.span.start) {
     let position = escape.position;
@@ -1484,7 +1548,7 @@ fn gen_text<'a>(text: &Text<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
     } else {
       bumpalo::format!(in context.arena.bump(), "{}\\{}", &text_str[..position], &text_str[position..])
     };
-    return gen_str(escaped.into_bump_str(), None, context);
+    return gen_str(escaped.into_bump_str(), None, None, context);
   }
   if context.is_escaping_closing_hashes(text.span.start) {
     // the hashes are escaped where they start, which is enough to keep the
@@ -1496,9 +1560,9 @@ fn gen_text<'a>(text: &Text<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
       &text.text[..text.text.len() - hashes],
       &text.text[text.text.len() - hashes..]
     );
-    return gen_str(escaped.into_bump_str(), None, context);
+    return gen_str(escaped.into_bump_str(), None, None, context);
   }
-  gen_str(text_str, text_start, context)
+  gen_str(text_str, text_start, spaces_start, context)
 }
 
 /// Whether the text ends with a literal backslash written before the
@@ -1544,7 +1608,16 @@ fn is_callout_text(text: &str) -> bool {
 /// together with what follows it in the file rather than only what follows it
 /// in this node. It's left out where the text isn't what the file holds (ex.
 /// where a character has been escaped).
-fn gen_str<'a>(text: &'a str, text_start: Option<usize>, context: &mut Context<'a>) -> PrintItems<'a> {
+///
+/// `spaces_start` is where the text's spaces are counted from in the file,
+/// which is known even where `text_start` isn't when only the end of the text
+/// was changed (ex. where a literal backslash ends it).
+fn gen_str<'a>(
+  text: &'a str,
+  text_start: Option<usize>,
+  spaces_start: Option<usize>,
+  context: &mut Context<'a>,
+) -> PrintItems<'a> {
   // the whitespace after the marker of one of Python-Markdown's blocks is only
   // kept as it was by the words being looked at one at a time
   let keeps_marker_spacing = context.configuration.python_markdown_blocks && has_widely_spaced_marker(text);
@@ -1558,7 +1631,7 @@ fn gen_str<'a>(text: &'a str, text_start: Option<usize>, context: &mut Context<'
     return gen_text_with_tabs(context.arena, text);
   }
 
-  let mut text_builder = TextBuilder::new(text, text_start, context);
+  let mut text_builder = TextBuilder::new(text, text_start, spaces_start, context);
 
   // a line break within a block reaches the formatter as a soft break of its
   // own, so a space is the only whitespace that separates the words here
@@ -1584,6 +1657,8 @@ fn gen_str<'a>(text: &'a str, text_start: Option<usize>, context: &mut Context<'
     /// Where the text was read from, which a word is looked at from so that
     /// what follows it in the file counts as well as what follows it here.
     text_start: Option<usize>,
+    /// Where the text's spaces are in the file counted from.
+    spaces_start: Option<usize>,
     /// How far the words the text begins with run, where they would start a
     /// block of their own on a line by themselves. Nothing before the end of
     /// them can be written as a line break, since the text after them can be
@@ -1610,11 +1685,17 @@ fn gen_str<'a>(text: &'a str, text_start: Option<usize>, context: &mut Context<'
   }
 
   impl<'t, 'a> TextBuilder<'t, 'a> {
-    pub fn new(text: &'a str, text_start: Option<usize>, context: &'t Context<'a>) -> TextBuilder<'t, 'a> {
+    pub fn new(
+      text: &'a str,
+      text_start: Option<usize>,
+      spaces_start: Option<usize>,
+      context: &'t Context<'a>,
+    ) -> TextBuilder<'t, 'a> {
       TextBuilder {
         items: PrintItems::new(context.arena),
         text,
         text_start,
+        spaces_start,
         leading_block_words_end: utils::leading_block_words_end(text).unwrap_or(0),
         last_word_start: 0,
         last_word_end: 0,
@@ -1668,6 +1749,11 @@ fn gen_str<'a>(text: &'a str, text_start: Option<usize>, context: &mut Context<'
       if self.last_word_ends_with_backslash {
         // the word before this one can't end a line, where its backslash
         // would be read as a hard break
+        return space(self.context.arena);
+      }
+      if matches!(self.spaces_start, Some(start) if self.context.is_definition_end(start + self.last_word_end)) {
+        // the line would end where the paragraph's first line reads as a link
+        // reference definition
         return space(self.context.arena);
       }
       if self.last_word_start < self.leading_block_words_end && self.is_at_line_start() {
