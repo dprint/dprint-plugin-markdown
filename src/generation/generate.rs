@@ -876,7 +876,7 @@ fn gen_paragraph<'a>(paragraph: &Paragraph<'a>, position: NodePosition, context:
   /// that line (ex. the space after `/url` in `[name]: /url more`).
   fn definition_ends(paragraph: &Paragraph, context: &Context) -> DefinitionEnds {
     let file_text = context.file_text;
-    let Some(first) = paragraph.children.first() else {
+    let (Some(first), Some(last)) = (paragraph.children.first(), paragraph.children.last()) else {
       return DefinitionEnds::default();
     };
     // nothing else can begin a definition, and only where spaces are written
@@ -885,15 +885,14 @@ fn gen_paragraph<'a>(paragraph: &Paragraph<'a>, position: NodePosition, context:
     if !breaks_lines_at_spaces(context) || !crate::parser::begins_with_definition_label(source) {
       return DefinitionEnds::default();
     }
-    let first_line = paragraph
+    let is_single_line = !paragraph
       .children
       .iter()
-      .take_while(|child| !matches!(child, Node::SoftBreak(_) | Node::HardBreak(_)));
-    if paragraph.children.len() == first_line.clone().count() {
+      .any(|child| matches!(child, Node::SoftBreak(_) | Node::HardBreak(_)));
+    if is_single_line {
       // a paragraph of a single line is read as the file holds it, and only
       // the ends before the end of the line count (see below)
-      let line_end = first_line.last().map_or(first.span().end, |child| child.span().end);
-      let line = &file_text[first.span().start..line_end];
+      let line = &file_text[first.span().start..last.span().end];
       return crate::parser::link_reference_definition_ends(line)
         .map(|end| end.filter(|end| *end < line.len()).map(|end| first.span().start + end));
     }
