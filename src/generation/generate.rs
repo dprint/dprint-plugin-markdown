@@ -2396,11 +2396,12 @@ fn gen_ignored_text<'a>(text: &'a str, starts_line: bool, context: &Context<'a>)
 
 /// Strips what the containers the line is within write before it: the marker
 /// of each block quote, then the indentation of the list items inside the
-/// innermost one. Only as much indentation as those items write is stripped,
-/// so that anything indented further keeps what it was indented by.
+/// innermost one, along with that of the text beside a task list marker. Only
+/// as much indentation as those write is stripped, so that anything indented
+/// further keeps what it was indented by.
 fn strip_container_prefix<'a>(line: &'a str, context: &Context) -> &'a str {
   let mut rest = strip_markers_of_depth(line, context.block_quote_depth());
-  let mut columns = context.indent_within_block_quote();
+  let mut columns = context.indent_within_block_quote() + context.task_list_text_indent;
   while columns > 0 {
     let Some(stripped) = rest.strip_prefix([' ', '\t']) else {
       break;
@@ -3279,7 +3280,7 @@ fn gen_task_list_marker_children<'a>(
   let mut items = PrintItems::new(context.arena);
   // indent the children to beyond the task list marker
   let marker_indent = 4;
-  context.raw_indent_level += marker_indent;
+  context.task_list_text_indent += marker_indent;
   let indent_child_index_end = children
     .iter()
     .position(|c| {
@@ -3292,7 +3293,7 @@ fn gen_task_list_marker_children<'a>(
     gen_nodes(&children[..indent_child_index_end], context),
     marker_indent,
   ));
-  context.raw_indent_level -= marker_indent;
+  context.task_list_text_indent -= marker_indent;
 
   // insert the remaining children without indent
   if indent_child_index_end > 0 && indent_child_index_end != children.len() {

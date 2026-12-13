@@ -273,6 +273,26 @@ testing    this    out
   > b   c
   > d   e
 
+!! should write the indentation of ignored text beside a task list marker once !!
+- [ ] a <!-- dprint-ignore -->
+  b   c
+- [x] a <!-- dprint-ignore-start -->
+  b   c
+  d <!-- dprint-ignore-end --> e   f
+
+> - [ ] a <!-- dprint-ignore -->
+>   b   c
+
+[expect]
+- [ ] a <!-- dprint-ignore -->
+      b   c
+- [x] a <!-- dprint-ignore-start -->
+      b   c
+      d <!-- dprint-ignore-end --> e f
+
+> - [ ] a <!-- dprint-ignore -->
+>       b   c
+
 !! should ignore a code block within a list item !!
 - <!-- dprint-ignore -->
   ```

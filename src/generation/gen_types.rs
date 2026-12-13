@@ -222,8 +222,10 @@ pub struct Context<'a> {
   footnote_labels: Labels<'a>,
   /// The current indentation level of what's being printed out.
   pub indent_level: u32,
-  /// The current indentation level within the file being formatted.
-  pub raw_indent_level: u32,
+  /// How much further than the content of its list item the text beside a
+  /// task list marker is indented, which every line of that text is written
+  /// with.
+  pub task_list_text_indent: u32,
   is_in_list_count: u32,
   /// The indentation level each surrounding block quote started at, from outermost to innermost.
   block_quote_base_indents: Vec<u32>,
@@ -324,7 +326,7 @@ impl<'a> Context<'a> {
       link_labels,
       footnote_labels,
       indent_level: 0,
-      raw_indent_level: 0,
+      task_list_text_indent: 0,
       is_in_list_count: 0,
       block_quote_base_indents: Vec::new(),
       block_quote_content_starts: Vec::new(),
