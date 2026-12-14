@@ -644,6 +644,7 @@ fn gen_nodes_within_breaks<'a>(nodes: &[Node<'a>], context: &mut Context<'a>) ->
               true,
               context,
             ));
+            context.mark_after_ignored_text();
           } else {
             // a node on the comment's line is written right after it as it
             // was, since its line's start holds what's before the comment
@@ -652,6 +653,7 @@ fn gen_nodes_within_breaks<'a>(nodes: &[Node<'a>], context: &mut Context<'a>) ->
               false,
               context,
             ));
+            context.mark_after_ignored_text();
           }
           last_node = Some(node);
         }
@@ -3375,8 +3377,13 @@ fn gen_hard_break<'a>(hard_break: &HardBreak, position: NodePosition, context: &
       // against it are being written as they were and are read by it
       !context.file_text[hard_break.span.start..].starts_with('\\')
     } else {
-      context.configuration.hard_break_kind == HardBreakKind::DoubleSpace
-        && !context.is_line_start(hard_break.span.start)
+      // ignored text keeps a backslash it ends with as it was, which a
+      // backslash written after it would escape rather than break the line
+      let follows_ignored_backslash =
+        position.after_ignored_text && ends_with_unescaped_backslash(&context.file_text[..hard_break.span.start]);
+      follows_ignored_backslash
+        || context.configuration.hard_break_kind == HardBreakKind::DoubleSpace
+          && !context.is_line_start(hard_break.span.start)
     };
     if writes_double_space {
       // the two spaces sit at the end of the line, where they take no visible
@@ -4242,6 +4249,11 @@ fn alloc_repeated(arena: &Arena, character: char, count: usize) -> &str {
 /// before it.
 fn is_backslash_against_text(hard_break: &HardBreak, file_text: &str) -> bool {
   file_text[hard_break.span.start..].starts_with('\\') && !file_text[..hard_break.span.start].ends_with([' ', '\t'])
+}
+
+/// Whether the text ends with a backslash that isn't escaped by another.
+fn ends_with_unescaped_backslash(text: &str) -> bool {
+  (text.len() - text.trim_end_matches('\\').len()) % 2 == 1
 }
 
 #[cfg(test)]

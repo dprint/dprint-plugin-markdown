@@ -176,6 +176,9 @@ pub struct NodePosition {
   /// Whether the node is written directly after a bare url, which GitHub's
   /// autolink extension carries on through anything up to the next whitespace.
   pub after_bare_url: bool,
+  /// Whether the node is written directly after text an ignore comment keeps
+  /// as it was, whose backslashes aren't escaped.
+  pub after_ignored_text: bool,
 }
 
 /// The marker of a list item, which decides how what is written beside it may
@@ -588,6 +591,11 @@ impl<'a> Context<'a> {
   /// between it and what comes next, which GitHub reads into the url.
   pub fn mark_after_bare_url(&mut self) {
     self.next_position.after_bare_url = true;
+  }
+
+  /// Marks that text an ignore comment keeps as it was was just written out.
+  pub fn mark_after_ignored_text(&mut self) {
+    self.next_position.after_ignored_text = true;
   }
 
   /// Where the node generated next sits, clearing it so that only that node

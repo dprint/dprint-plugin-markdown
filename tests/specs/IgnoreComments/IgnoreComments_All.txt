@@ -429,3 +429,25 @@ keep this
 
 c <!-- dprint-ignore -->\
 keep this
+
+!! should keep a double space hard break after ignored text that ends with a backslash !!
+a <!-- dprint-ignore --> keep   this\  
+next   line
+
+b <!-- dprint-ignore -->
+keep   this\  
+next   line
+
+c <!-- dprint-ignore --> keep   this\\  
+next   line
+
+[expect]
+a <!-- dprint-ignore --> keep   this\  
+next line
+
+b <!-- dprint-ignore -->
+keep   this\  
+next line
+
+c <!-- dprint-ignore --> keep   this\\\
+next line
