@@ -115,3 +115,11 @@
       g
   ***
   h
+
+!! should write the indentation of text beside a task list marker once where its decorations are written as they were in the file !!
+- [ ] x  
+  ***[a](/u)a*
+
+[expect]
+- [ ] x  
+      ***[a](/u)a*
