@@ -408,3 +408,24 @@ c d
 
 - e <!-- dprint-ignore --> *keep* this
   f g
+
+!! should write a hard break after an ignore comment as a break !!
+a <!-- dprint-ignore -->\
+keep   this
+
+b <!-- dprint-ignore -->  
+keep   this
+
+c <!-- dprint-ignore -->
+\
+keep   this
+
+[expect]
+a <!-- dprint-ignore -->\
+keep this
+
+b <!-- dprint-ignore -->\
+keep this
+
+c <!-- dprint-ignore -->\
+keep this

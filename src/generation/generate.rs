@@ -624,7 +624,11 @@ fn gen_nodes_within_breaks<'a>(nodes: &[Node<'a>], context: &mut Context<'a>) ->
         if let Some(node) = node_iterator.next() {
           let node_span = node.span();
           let between = &context.file_text[html.span.end..node_span.start];
-          if between.contains('\n') {
+          if matches!(node, Node::HardBreak(_)) {
+            // a hard break's span leaves out the line ending that's part of
+            // it, so it's written as a break rather than as the text it was
+            items.extend(generate(node, context));
+          } else if between.contains('\n') {
             items.push_signal(Signal::NewLine);
             if context.has_leading_blankline(node_span.start) {
               items.push_signal(Signal::NewLine);
