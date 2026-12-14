@@ -306,14 +306,40 @@
 - [ ] <!-- c -->
   ***
 
-!! should write a thematic break below an html comment beside the marker with asterisks !!
-- [ ] <!-- c -->
-  ***
-- [ ] <!-- c -->
+!! should keep an unbroken run of dashes below an html comment beside the marker and write other thematic breaks there with asterisks !!
+- [ ] <!-- c --> Release notes
   ---
+- [ ] <!-- c -->
+  * * *
+- [ ] <!-- c -->
+  - - -
+- [ ] <!-- c -->
+  -- -
+- [ ] <!-- c -->
+  - ---
 
 [expect]
+- [ ] <!-- c --> Release notes
+  ---
 - [ ] <!-- c -->
   ***
 - [ ] <!-- c -->
   ***
+- [ ] <!-- c -->
+  ***
+- [ ] <!-- c -->
+  ***
+
+!! should keep the kind of a heading below an html comment beside the marker !!
+- [ ] <!-- c --> intro
+  Title
+  ===
+- [ ] <!-- c -->
+  # h
+
+[expect]
+- [ ] <!-- c --> intro
+  Title
+  =====
+- [ ] <!-- c -->
+  # h

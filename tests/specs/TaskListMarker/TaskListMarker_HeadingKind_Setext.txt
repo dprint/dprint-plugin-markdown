@@ -6,3 +6,11 @@
 [expect]
 - [ ] Heading
   -------
+
+!! should keep an atx heading below an html comment beside a task list marker !!
+- [ ] <!-- c -->
+  # h
+
+[expect]
+- [ ] <!-- c -->
+  # h

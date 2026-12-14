@@ -172,6 +172,10 @@ pub struct NodePosition {
   /// Whether a paragraph is written directly above the node with no blank line
   /// between, which a line of dashes below would turn into a heading.
   pub after_paragraph: bool,
+  /// Whether an html block written beside a task list marker is directly
+  /// above the node with no blank line between. cmark-gfm reads it as the text
+  /// of the task's paragraph, which a line of dashes below underlines.
+  pub after_task_list_html: bool,
   /// Whether a link reference definition is written directly above the node
   /// with no blank line between, where the node's first line reads as text of
   /// the paragraph the definition began rather than as the block it would
@@ -595,6 +599,12 @@ impl<'a> Context<'a> {
   /// what comes next, which a line of dashes would underline into a heading.
   pub fn mark_after_paragraph(&mut self) {
     self.next_position.after_paragraph = true;
+  }
+
+  /// Marks that an html block written beside a task list marker was just
+  /// written out with nothing between it and what comes next.
+  pub fn mark_after_task_list_html(&mut self) {
+    self.next_position.after_task_list_html = true;
   }
 
   /// Marks that a list was just written out, which would take the indentation

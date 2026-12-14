@@ -606,13 +606,19 @@ fn gen_nodes_within_breaks<'a>(nodes: &[Node<'a>], context: &mut Context<'a>) ->
     // everywhere but within a list a blank line is written between the two,
     // which leaves nothing for the dashes to underline. An html block beside
     // a task list marker is that paragraph's text to cmark-gfm
-    let is_after_paragraph = match last_node {
-      Some(Node::Paragraph(_)) => true,
-      Some(Node::Html(html)) => context.is_task_list_text(html.span.start),
-      _ => false,
+    let is_task_list_html = match last_node {
+      Some(Node::Paragraph(_)) => Some(false),
+      Some(Node::Html(html)) if context.is_task_list_text(html.span.start) => Some(true),
+      _ => None,
     };
-    if is_after_paragraph && context.is_in_list() && !context.has_leading_blankline(node.span().start) {
-      context.mark_after_paragraph();
+    if let Some(is_task_list_html) = is_task_list_html {
+      if context.is_in_list() && !context.has_leading_blankline(node.span().start) {
+        if is_task_list_html {
+          context.mark_after_task_list_html();
+        } else {
+          context.mark_after_paragraph();
+        }
+      }
     }
     if matches!(node, Node::HardBreak(_)) && last_node.is_some_and(ends_with_bare_url) {
       context.mark_after_bare_url();
@@ -750,17 +756,25 @@ fn gen_heading<'a>(heading: &Heading<'a>, position: NodePosition, context: &mut 
   // `is_written_beside_task_list_marker`), and its text is the task's, which
   // doesn't begin a block. Its text isn't wrapped there, the same as an atx
   // heading's, since a line of it that ended after what reads as a link
-  // destination would be read as a link reference definition
+  // destination would be read as a link reference definition.
+  //
+  // Below an html block beside a task list marker, cmark-gfm reads the html
+  // as the text of the task's paragraph, which a setext heading's text goes
+  // on from and an atx heading's doesn't, so it's written as the file had it.
   let beside_task_list_marker = position.after_task_list_marker;
-  if heading.level < 3
-    && (beside_task_list_marker
-      || context.configuration.heading_kind == HeadingKind::Setext
-        && !position.after_paragraph
-        && !heading
-          .children
-          .first()
-          .is_some_and(|child| child.starts_block_at_block_start(context.file_text) && !is_equals_underline(child)))
-  {
+  let writes_setext = if beside_task_list_marker {
+    true
+  } else if position.after_task_list_html {
+    heading.style == crate::parser::HeadingStyle::Setext
+  } else {
+    context.configuration.heading_kind == HeadingKind::Setext
+      && !position.after_paragraph
+      && !heading
+        .children
+        .first()
+        .is_some_and(|child| child.starts_block_at_block_start(context.file_text) && !is_equals_underline(child))
+  };
+  if heading.level < 3 && writes_setext {
     let children = if beside_task_list_marker {
       context.with_no_text_wrap(|context| gen_nodes(heading.children, context))
     } else {
@@ -3422,13 +3436,20 @@ fn has_space_after(marker: &TaskListMarker, context: &Context) -> bool {
   context.file_text[marker.span.end..].starts_with([' ', '\t'])
 }
 
-fn gen_horizontal_rule<'a>(_: &HorizontalRule, position: NodePosition, context: &Context<'a>) -> PrintItems<'a> {
+fn gen_horizontal_rule<'a>(rule: &HorizontalRule, position: NodePosition, context: &Context<'a>) -> PrintItems<'a> {
+  // below an html block beside a task list marker, an unbroken run of dashes
+  // the file had is the underline cmark-gfm reads it as, which is kept as it
+  // was. No other break is written as one (ex. `- - -` is a break there)
+  if position.after_task_list_html && rule.span.text(context.file_text).trim().bytes().all(|b| b == b'-') {
+    return "---".into_print_items(context.arena);
+  }
   // a break made of the same character as the marker beside it would read as
   // one long break instead (ex. `- ---`), and one made of dashes below a
   // paragraph would underline it into a heading
   let runs_together = |character| position.marker.is_some_and(|marker| marker.char == Some(character));
+  let below_text = position.after_paragraph || position.after_task_list_html;
   let text = match context.configuration.thematic_break_kind {
-    ThematicBreakKind::Dashes if runs_together('-') || position.after_paragraph => "***",
+    ThematicBreakKind::Dashes if runs_together('-') || below_text => "***",
     ThematicBreakKind::Dashes => "---",
     ThematicBreakKind::Asterisks if runs_together('*') => "---",
     ThematicBreakKind::Asterisks => "***",
