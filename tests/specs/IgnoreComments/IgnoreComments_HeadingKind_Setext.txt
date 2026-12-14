@@ -1,0 +1,11 @@
+~~ heading.kind: setext ~~
+!! should keep the underline of a heading that ends with an ignore comment below it !!
+# a <!-- dprint-ignore -->
+
+b   c
+
+[expect]
+a <!-- dprint-ignore -->
+========================
+
+b c

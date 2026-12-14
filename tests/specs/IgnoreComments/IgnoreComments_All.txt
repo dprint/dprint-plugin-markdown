@@ -326,3 +326,67 @@ d   e
 > b   c
 
 d e
+
+!! should not add a line after an ignore comment that ends what it is in !!
+- a <!-- dprint-ignore -->
+- b   c
+- d
+  <!-- dprint-ignore -->
+- e   f
+
+g <!-- dprint-ignore -->
+
+h   i
+
+> j
+>
+> <!-- dprint-ignore -->
+
+k[^1]
+
+[^1]: l <!-- dprint-ignore -->
+
+m
+
+<!-- dprint-ignore -->
+
+[expect]
+- a <!-- dprint-ignore -->
+- b c
+- d
+  <!-- dprint-ignore -->
+- e f
+
+g <!-- dprint-ignore -->
+
+h i
+
+> j
+>
+> <!-- dprint-ignore -->
+
+k[^1]
+
+[^1]: l <!-- dprint-ignore -->
+
+m
+
+<!-- dprint-ignore -->
+
+!! should keep a decoration or link that ends with an ignore comment on one line !!
+*a <!-- dprint-ignore -->* b   c
+
+**a <!-- dprint-ignore -->** d   e
+
+~~a <!-- dprint-ignore -->~~ f   g
+
+[a <!-- dprint-ignore -->](/u) h   i
+
+[expect]
+_a <!-- dprint-ignore -->_ b c
+
+**a <!-- dprint-ignore -->** d e
+
+~~a <!-- dprint-ignore -->~~ f g
+
+[a <!-- dprint-ignore -->](/u) h i
