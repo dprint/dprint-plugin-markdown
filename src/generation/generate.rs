@@ -621,29 +621,34 @@ fn gen_nodes_within_breaks<'a>(nodes: &[Node<'a>], context: &mut Context<'a>) ->
     if let Node::Html(html) = node {
       let html_text = html.span.text(context.file_text);
       if context.is_ignore_comment(html_text) {
-        // nothing is written after a comment that ends what it's in
-        let next = node_iterator.next();
-        if next.is_some() {
-          items.push_signal(Signal::NewLine);
-        }
-        if let Some(node) = next {
-          if context.has_leading_blankline(node.span().start) {
-            items.push_signal(Signal::NewLine);
-          }
-
-          // the node's line is written from its start, so that the indentation
-          // written before an indented code block is kept
+        if let Some(node) = node_iterator.next() {
           let node_span = node.span();
-          let line_start = context.file_text[..node_span.start]
-            .rfind('\n')
-            .map(|index| index + 1)
-            .unwrap_or(0);
-          items.extend(gen_ignored_text(
-            context.file_text[line_start..node_span.end].trim_end_matches(WHITESPACE),
-            true,
-            context,
-          ));
-
+          let between = &context.file_text[html.span.end..node_span.start];
+          if between.contains('\n') {
+            items.push_signal(Signal::NewLine);
+            if context.has_leading_blankline(node_span.start) {
+              items.push_signal(Signal::NewLine);
+            }
+            // the node's line is written from its start, so that the
+            // indentation written before an indented code block is kept
+            let line_start = context.file_text[..node_span.start]
+              .rfind('\n')
+              .map(|index| index + 1)
+              .unwrap_or(0);
+            items.extend(gen_ignored_text(
+              context.file_text[line_start..node_span.end].trim_end_matches(WHITESPACE),
+              true,
+              context,
+            ));
+          } else {
+            // a node on the comment's line is written right after it as it
+            // was, since its line's start holds what's before the comment
+            items.extend(gen_ignored_text(
+              context.file_text[html.span.end..node_span.end].trim_end_matches(WHITESPACE),
+              false,
+              context,
+            ));
+          }
           last_node = Some(node);
         }
       } else if context.is_ignore_start_comment(html_text) {

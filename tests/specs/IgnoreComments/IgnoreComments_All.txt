@@ -390,3 +390,21 @@ _a <!-- dprint-ignore -->_ b c
 ~~a <!-- dprint-ignore -->~~ f g
 
 [a <!-- dprint-ignore -->](/u) h i
+
+!! should write what an ignore comment applies to on its line where it was !!
+# a <!-- dprint-ignore --> keep   this
+
+b <!-- dprint-ignore --> keep   this
+c   d
+
+- e <!-- dprint-ignore --> *keep*   this
+  f   g
+
+[expect]
+# a <!-- dprint-ignore --> keep   this
+
+b <!-- dprint-ignore --> keep   this
+c d
+
+- e <!-- dprint-ignore --> *keep* this
+  f g
