@@ -581,3 +581,43 @@ foo
     }
   ]
 }
+[[test]] a parenthesised title holding a parenthesis is not a definition's title
+[a]: /url (ti(tle)
+[[ast]]
+{
+  "kind": "SourceFile",
+  "span": [0, 18],
+  "text": "[a]: /url (ti(tle)",
+  "children": [
+    {
+      "kind": "Paragraph",
+      "span": [0, 18],
+      "text": "[a]: /url (ti(tle)",
+      "children": [
+        {
+          "kind": "Text",
+          "span": [0, 18],
+          "text": "[a]: /url (ti(tle)"
+        }
+      ]
+    }
+  ]
+}
+[[test]] a parenthesised title holding an escaped parenthesis
+[a]: /url (ti\(tle)
+[[ast]]
+{
+  "kind": "SourceFile",
+  "span": [0, 19],
+  "text": "[a]: /url (ti\\(tle)",
+  "children": [
+    {
+      "kind": "LinkReference",
+      "span": [0, 19],
+      "text": "[a]: /url (ti\\(tle)",
+      "name": "a",
+      "link": "/url",
+      "title": "ti\\(tle"
+    }
+  ]
+}

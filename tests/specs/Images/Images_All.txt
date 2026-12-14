@@ -248,3 +248,9 @@ reference]
 
 [expect]
 ![a](<> "t")
+
+!! should keep the text that a title in parentheses holding a parenthesis keeps from being an image !!
+![a](/url (ti(tle))
+
+[expect]
+![a](/url (ti(tle))

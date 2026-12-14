@@ -296,3 +296,9 @@ title"
 [Foo][BAR]
 
 [bar]: /u
+
+!! should keep text that a title in parentheses holding a parenthesis keeps from being a link !!
+[a](/url (ti(tle))
+
+[expect]
+[a](/url (ti(tle))
