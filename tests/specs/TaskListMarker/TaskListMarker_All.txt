@@ -192,23 +192,24 @@
 - [ ] term
   : definition
 
-!! should write a setext heading the item begins with beside a marker with nothing beside it !!
-- [ ]
-  Below
-  ---
+!! should write a setext heading the item begins with beside a marker with a space after it !!
 - [ ] 
   Title
   ===
+- [ ]
+  Below
+  ---
 - [ ]
 
   Apart
   ---
 
 [expect]
-- [ ] Below
-  -----
 - [ ] Title
   =====
+- [ ]
+  Below
+  -----
 - [ ]
 
   ## Apart
@@ -303,4 +304,16 @@
 
 [expect]
 - [ ] <!-- c -->
+  ***
+
+!! should write a thematic break below an html comment beside the marker with asterisks !!
+- [ ] <!-- c -->
+  ***
+- [ ] <!-- c -->
   ---
+
+[expect]
+- [ ] <!-- c -->
+  ***
+- [ ] <!-- c -->
+  ***

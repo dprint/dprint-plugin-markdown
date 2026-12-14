@@ -233,6 +233,10 @@ pub struct Context<'a> {
   /// task list marker is indented, which every line of that text is written
   /// with.
   pub task_list_text_indent: u32,
+  /// Where the node read as the text of the paragraph the last task list
+  /// marker begins starts, which cmark-gfm reads that way even where it's a
+  /// block of its own here (ex. an html comment beside the marker).
+  task_list_text_start: Option<usize>,
   is_in_list_count: u32,
   /// The indentation level each surrounding block quote started at, from outermost to innermost.
   block_quote_base_indents: Vec<u32>,
@@ -334,6 +338,7 @@ impl<'a> Context<'a> {
       footnote_labels,
       indent_level: 0,
       task_list_text_indent: 0,
+      task_list_text_start: None,
       is_in_list_count: 0,
       block_quote_base_indents: Vec::new(),
       block_quote_content_starts: Vec::new(),
@@ -555,10 +560,18 @@ impl<'a> Context<'a> {
     self.next_position.marker = Some(self.list_marker);
   }
 
-  /// Marks that a task list marker was just written out, so that what comes
-  /// directly after it can tell it will be read as the text of a paragraph.
-  pub fn mark_after_task_list_marker(&mut self) {
+  /// Marks that a task list marker was just written out, so that the node
+  /// starting at `start`, which comes directly after it, can tell it will be
+  /// read as the text of a paragraph.
+  pub fn mark_after_task_list_marker(&mut self, start: usize) {
     self.next_position.after_task_list_marker = true;
+    self.task_list_text_start = Some(start);
+  }
+
+  /// Whether the node starting here is read as the text of the paragraph a
+  /// task list marker begins.
+  pub fn is_task_list_text(&self, start: usize) -> bool {
+    self.task_list_text_start == Some(start)
   }
 
   /// The marker of the list item being generated.

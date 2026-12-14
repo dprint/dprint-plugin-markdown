@@ -604,11 +604,14 @@ fn gen_nodes_within_breaks<'a>(nodes: &[Node<'a>], context: &mut Context<'a>) ->
     }
     // a line of dashes directly below a paragraph underlines it into a heading.
     // everywhere but within a list a blank line is written between the two,
-    // which leaves nothing for the dashes to underline
-    if matches!(last_node, Some(Node::Paragraph(_)))
-      && context.is_in_list()
-      && !context.has_leading_blankline(node.span().start)
-    {
+    // which leaves nothing for the dashes to underline. An html block beside
+    // a task list marker is that paragraph's text to cmark-gfm
+    let is_after_paragraph = match last_node {
+      Some(Node::Paragraph(_)) => true,
+      Some(Node::Html(html)) => context.is_task_list_text(html.span.start),
+      _ => false,
+    };
+    if is_after_paragraph && context.is_in_list() && !context.has_leading_blankline(node.span().start) {
       context.mark_after_paragraph();
     }
     if matches!(node, Node::HardBreak(_)) && last_node.is_some_and(ends_with_bare_url) {
@@ -3159,12 +3162,12 @@ fn gen_item<'a>(item: &Item<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
     match item.children.first() {
       Some(first) if is_written_beside_task_list_marker(first, marker, context) => {
         items.push_space();
-        context.mark_after_task_list_marker();
+        context.mark_after_task_list_marker(first.span().start);
       }
       first => {
         // cmark-gfm only reads a task list marker that has whitespace after it
         // on its line, so the space the file had there is kept
-        if context.file_text[marker.span.end..].starts_with([' ', '\t']) {
+        if has_space_after(marker, context) {
           items.push_sc(sc!(" "));
         }
         if let Some(first) = first.or(item.sub_lists.first()) {
@@ -3175,6 +3178,11 @@ fn gen_item<'a>(item: &Item<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
           // a heading
           if blank_lines == 0 {
             context.mark_after_paragraph();
+            // that paragraph is part of the text of a setext heading below
+            // it, so the heading is kept setext like one beside the marker
+            if matches!(first, Node::Heading(heading) if heading.style == crate::parser::HeadingStyle::Setext) {
+              context.mark_after_task_list_marker(first.span().start);
+            }
           }
         }
       }
@@ -3382,21 +3390,36 @@ fn gen_task_list_marker<'a>(marker: &TaskListMarker, context: &mut Context<'a>) 
 /// comment there is the html block it starts.
 ///
 /// A setext heading the item begins with is written beside the marker as
-/// setext, whether its text was written there or on the line below an empty
-/// marker, unless a blank line separates them. An atx heading there would be
-/// the task's text, and one written below the marker would leave the marker
-/// alone on its line, which cmark-gfm doesn't read as one. An atx heading
-/// below the marker stays there, since its text could read as something else
-/// beside the marker (ex. a link reference definition).
+/// setext, whether its text was written there or on the line below a marker
+/// with whitespace after it, unless a blank line separates them. An atx
+/// heading there would be the task's text, and one written below the marker
+/// would leave the marker alone on its line, which cmark-gfm doesn't read as
+/// one. An atx heading below the marker stays there, since its text could
+/// read as something else beside the marker (ex. a link reference
+/// definition), and so does a setext heading below a marker with nothing
+/// after it, which cmark-gfm reads as part of the heading's text.
 fn is_written_beside_task_list_marker(node: &Node, marker: &TaskListMarker, context: &Context) -> bool {
   match node {
     Node::Paragraph(_) | Node::LinkReference(_) | Node::Table(_) | Node::DefinitionList(_) => true,
     Node::Heading(heading) => {
-      heading.style == crate::parser::HeadingStyle::Setext && !context.has_leading_blankline(heading.span.start)
+      heading.style == crate::parser::HeadingStyle::Setext
+        && !context.has_leading_blankline(heading.span.start)
+        && (is_on_marker_line(heading.span.start, marker, context) || has_space_after(marker, context))
     }
-    Node::Html(html) if html.is_block => !context.file_text[marker.span.end..html.span.start].contains(['\n', '\r']),
+    Node::Html(html) if html.is_block => is_on_marker_line(html.span.start, marker, context),
     node => is_inline_node(node),
   }
+}
+
+/// Whether what starts here is on the task list marker's line.
+fn is_on_marker_line(start: usize, marker: &TaskListMarker, context: &Context) -> bool {
+  !context.file_text[marker.span.end..start].contains(['\n', '\r'])
+}
+
+/// Whether the task list marker has whitespace after it on its line, which
+/// cmark-gfm needs to read it as one.
+fn has_space_after(marker: &TaskListMarker, context: &Context) -> bool {
+  context.file_text[marker.span.end..].starts_with([' ', '\t'])
 }
 
 fn gen_horizontal_rule<'a>(_: &HorizontalRule, position: NodePosition, context: &Context<'a>) -> PrintItems<'a> {
