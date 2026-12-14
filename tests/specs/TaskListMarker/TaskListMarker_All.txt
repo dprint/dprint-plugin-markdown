@@ -355,3 +355,34 @@
   # Heading
 - [x] 
   # Heading
+
+!! should keep what is below a marker without whitespace after it below it !!
+- [ ]
+  text
+- [X]
+  [a]: /u
+- [ ] 
+  beside
+
+- [x]
+
+  apart
+
+[expect]
+- [ ]
+  text
+- [X]
+  [a]: /u
+- [ ] beside
+
+- [x]
+
+  apart
+
+!! should escape an underline below a marker without whitespace after it !!
+- [x]
+===
+
+[expect]
+- [x]
+  \===

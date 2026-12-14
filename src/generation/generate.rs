@@ -881,9 +881,14 @@ fn gen_paragraph<'a>(paragraph: &Paragraph<'a>, position: NodePosition, context:
     // unless it follows a definition, where it holds whatever its position
     // kept from being a block of its own. Beside a task list marker, which
     // begins the paragraph, it isn't where a line begins, so none of it is
-    // (ex. the `1.` of `- [ ] 1. step`)
+    // (ex. the `1.` of `- [ ] 1. step`). Right below the text of another
+    // paragraph, such as a task list marker cmark-gfm reads as text, it's
+    // written where that text goes on, so it's escaped as a line within a
+    // paragraph is (ex. a `===` that was text would underline it there)
     let mut escape: Option<fn(&str) -> Option<usize>> = if position.after_task_list_marker {
       None
+    } else if position.after_paragraph {
+      Some(line_start_escape)
     } else if position.after_definition {
       Some(block_start_escape_after_definition)
     } else {
@@ -3353,21 +3358,24 @@ fn gen_task_list_marker_children<'a>(
 ) -> PrintItems<'a> {
   // the split below is only for the marker, and it would separate an ignore
   // comment from the node it applies to
-  let Some(_) = marker else {
+  let Some(marker) = marker else {
     return gen_nodes(children, context);
   };
   let mut items = PrintItems::new(context.arena);
   // indent the children to beyond the task list marker
   let marker_indent = 4;
   context.task_list_text_indent += marker_indent;
-  let indent_child_index_end = children
-    .iter()
-    .position(|c| {
-      // only the text beside the marker is indented, as a block below it
-      // indented that far would be read as more of the text
-      !(matches!(c, Node::Paragraph(_)) || is_inline_node(c)) || context.has_leading_blankline(c.span().start)
-    })
-    .unwrap_or(children.len());
+  let indent_child_index_end = match children.first() {
+    Some(first) if is_written_beside_task_list_marker(first, marker, context) => children
+      .iter()
+      .position(|c| {
+        // only the text beside the marker is indented, as a block below it
+        // indented that far would be read as more of the text
+        !(matches!(c, Node::Paragraph(_)) || is_inline_node(c)) || context.has_leading_blankline(c.span().start)
+      })
+      .unwrap_or(children.len()),
+    _ => 0,
+  };
   items.extend(with_indent_times(
     gen_nodes(&children[..indent_child_index_end], context),
     marker_indent,
@@ -3426,17 +3434,21 @@ fn gen_task_list_marker<'a>(
 /// would leave the marker alone on its line, which cmark-gfm doesn't read as
 /// one. An atx heading below the marker stays there, since its text could
 /// read as something else beside the marker (ex. a link reference
-/// definition), and so does a setext heading below a marker with nothing
-/// after it, which cmark-gfm reads as part of the heading's text.
+/// definition).
+///
+/// What's below a marker without whitespace after it stays below it.
+/// cmark-gfm reads that marker as text without a checkbox, which the line
+/// below goes on with.
 fn is_written_beside_task_list_marker(node: &Node, marker: &TaskListMarker, context: &Context) -> bool {
+  let start = node.span().start;
+  let on_marker_line = is_on_marker_line(start, marker, context);
+  let can_join = on_marker_line || has_space_after(marker, context);
   match node {
-    Node::Paragraph(_) | Node::LinkReference(_) | Node::Table(_) | Node::DefinitionList(_) => true,
+    Node::Paragraph(_) | Node::LinkReference(_) | Node::Table(_) | Node::DefinitionList(_) => can_join,
     Node::Heading(heading) => {
-      heading.style == crate::parser::HeadingStyle::Setext
-        && !context.has_leading_blankline(heading.span.start)
-        && (is_on_marker_line(heading.span.start, marker, context) || has_space_after(marker, context))
+      heading.style == crate::parser::HeadingStyle::Setext && !context.has_leading_blankline(start) && can_join
     }
-    Node::Html(html) if html.is_block => is_on_marker_line(html.span.start, marker, context),
+    Node::Html(html) if html.is_block => on_marker_line,
     node => is_inline_node(node),
   }
 }
