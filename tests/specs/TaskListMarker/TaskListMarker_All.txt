@@ -175,3 +175,15 @@
 [expect]
 - [ ]
   ## Heading
+
+!! should keep the text beside the marker that a table or definition list is made of beside it !!
+- [ ] | a | b |
+  | - | - |
+- [ ] term
+  : definition
+
+[expect]
+- [ ] | a | b |
+  | - | - |
+- [ ] term
+  : definition

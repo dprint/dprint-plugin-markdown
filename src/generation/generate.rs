@@ -3358,10 +3358,15 @@ fn gen_task_list_marker<'a>(marker: &TaskListMarker, context: &mut Context<'a>) 
 }
 
 /// Whether the node can be written beside a task list marker, which begins a
-/// paragraph: what follows the marker on its line is that paragraph's text, or
-/// the link reference definitions it begins with.
+/// paragraph: what follows the marker on its line is that paragraph's text,
+/// the link reference definitions it begins with, or the header of a table or
+/// the term of a definition list that the lines below it make of it. A heading
+/// is written below it, as beside it an atx heading would be that text.
 fn is_task_list_marker_text(node: &Node) -> bool {
-  matches!(node, Node::Paragraph(_) | Node::LinkReference(_)) || is_inline_node(node)
+  matches!(
+    node,
+    Node::Paragraph(_) | Node::LinkReference(_) | Node::Table(_) | Node::DefinitionList(_)
+  ) || is_inline_node(node)
 }
 
 fn gen_horizontal_rule<'a>(_: &HorizontalRule, position: NodePosition, context: &Context<'a>) -> PrintItems<'a> {
