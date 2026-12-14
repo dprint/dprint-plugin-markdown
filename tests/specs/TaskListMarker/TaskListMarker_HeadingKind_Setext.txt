@@ -1,0 +1,8 @@
+~~ heading.kind: setext ~~
+!! should write a heading the text beside a task list marker is underlined into beside it !!
+* [ ] Heading
+  ---
+
+[expect]
+- [ ] Heading
+  -------

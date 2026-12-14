@@ -168,13 +168,22 @@
 - [x]
   - nested
 
-!! should write a heading the text beside the marker is underlined into below the marker !!
+!! should write a heading the text beside the marker is underlined into beside the marker !!
 - [ ] Heading
+  ---
+- [x] 1. Not a list
+  ===
+- [ ]
+  Below
   ---
 
 [expect]
+- [ ] Heading
+  -------
+- [x] 1. Not a list
+  =============
 - [ ]
-  ## Heading
+  ## Below
 
 !! should keep the text beside the marker that a table or definition list is made of beside it !!
 - [ ] | a | b |
