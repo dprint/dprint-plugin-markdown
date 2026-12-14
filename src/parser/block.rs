@@ -1916,10 +1916,15 @@ fn split_task_list_marker<'a>(content: Vec<ContentLine<'a>>) -> (Option<TaskList
   // paragraph's text whatever block it would start elsewhere, the way a lazy
   // line is read (ex. `- [ ] 1. step` is a task whose text is `1. step`,
   // rather than one holding a list). An html comment there is still read as
-  // the html block it starts: it isn't rendered either way, and as a block an
-  // ignore comment there applies to the blocks below it
+  // the html block it starts, however far it's indented, which is how it's
+  // read once it's written a space after the marker: it isn't rendered either
+  // way, and as a block an ignore comment there applies to the blocks below it
   let rest = trimmed.strip_bytes(3).strip_columns(1);
-  content[0] = if rest.starts_with("<!--") { rest } else { rest.as_lazy() };
+  content[0] = if rest.starts_with("<!--") {
+    rest.trimmed()
+  } else {
+    rest.as_lazy()
+  };
   (Some(marker), content)
 }
 

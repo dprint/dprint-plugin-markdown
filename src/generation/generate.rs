@@ -3162,12 +3162,12 @@ fn gen_item<'a>(item: &Item<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
         context.mark_after_task_list_marker();
       }
       first => {
+        // cmark-gfm only reads a task list marker that has whitespace after it
+        // on its line, so the space the file had there is kept
+        if context.file_text[marker.span.end..].starts_with([' ', '\t']) {
+          items.push_sc(sc!(" "));
+        }
         if let Some(first) = first.or(item.sub_lists.first()) {
-          // cmark-gfm only reads a task list marker that has whitespace after
-          // it on its line, so the space the file had there is kept
-          if context.file_text[marker.span.end..].starts_with([' ', '\t']) {
-            items.push_sc(sc!(" "));
-          }
           let blank_lines = get_blank_lines_above(first, 0, context);
           items.extend(get_blank_lines(context.arena, blank_lines));
           // without a space after it, cmark-gfm reads the marker as the
@@ -3381,17 +3381,18 @@ fn gen_task_list_marker<'a>(marker: &TaskListMarker, context: &mut Context<'a>) 
 /// the term of a definition list that the lines below it make of it. An html
 /// comment there is the html block it starts.
 ///
-/// A heading the item begins with is written beside the marker as a setext
-/// heading, wherever its text was written, unless a blank line separates it
-/// from the marker. An atx heading there would be the task's text, and one
-/// written below the marker would leave the marker alone on its line, which
-/// cmark-gfm doesn't read as one. Only headings of level 1 and 2 with some
-/// text can be setext.
+/// A setext heading the item begins with is written beside the marker as
+/// setext, whether its text was written there or on the line below an empty
+/// marker, unless a blank line separates them. An atx heading there would be
+/// the task's text, and one written below the marker would leave the marker
+/// alone on its line, which cmark-gfm doesn't read as one. An atx heading
+/// below the marker stays there, since its text could read as something else
+/// beside the marker (ex. a link reference definition).
 fn is_written_beside_task_list_marker(node: &Node, marker: &TaskListMarker, context: &Context) -> bool {
   match node {
     Node::Paragraph(_) | Node::LinkReference(_) | Node::Table(_) | Node::DefinitionList(_) => true,
     Node::Heading(heading) => {
-      heading.level < 3 && !heading.children.is_empty() && !context.has_leading_blankline(heading.span.start)
+      heading.style == crate::parser::HeadingStyle::Setext && !context.has_leading_blankline(heading.span.start)
     }
     Node::Html(html) if html.is_block => !context.file_text[marker.span.end..html.span.start].contains(['\n', '\r']),
     node => is_inline_node(node),

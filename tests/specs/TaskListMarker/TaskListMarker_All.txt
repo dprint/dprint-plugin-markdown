@@ -192,24 +192,42 @@
 - [ ] term
   : definition
 
-!! should write a heading the item begins with beside a marker with nothing beside it !!
-- [ ]
-  # Heading
+!! should write a setext heading the item begins with beside a marker with nothing beside it !!
 - [ ]
   Below
   ---
+- [ ] 
+  Title
+  ===
 - [ ]
 
-  # Apart
+  Apart
+  ---
 
 [expect]
-- [ ] Heading
-  =======
 - [ ] Below
   -----
+- [ ] Title
+  =====
 - [ ]
 
-  # Apart
+  ## Apart
+
+!! should keep an atx heading below a marker with nothing beside it !!
+- [ ]
+  # Heading
+- [ ]
+  # [a]: /u
+- [ ] 
+  ## <!-- c --> x
+
+[expect]
+- [ ]
+  # Heading
+- [ ]
+  # [a]: /u
+- [ ] 
+  ## <!-- c --> x
 
 !! should keep the space after a marker with nothing beside it !!
 - [ ] 
@@ -268,3 +286,21 @@
 
   <!-- dprint-ignore-end -->
 - [ ] b
+
+!! should keep the space after an empty marker !!
+- [ ] 
+- [x] 
+- [ ]
+
+[expect]
+- [ ] 
+- [x] 
+- [ ]
+
+!! should keep an html comment indented as far as code beside the marker !!
+- [ ]     <!-- c -->
+  ***
+
+[expect]
+- [ ] <!-- c -->
+  ---

@@ -89,7 +89,6 @@ pub struct Heading<'a> {
   pub level: u8,
   /// How the heading was written, which the formatter overrides with what its
   /// configuration asks for.
-  #[allow(dead_code)]
   pub style: HeadingStyle,
   pub children: &'a [Node<'a>],
 }
