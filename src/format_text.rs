@@ -439,6 +439,19 @@ not  code
   }
 
   #[test]
+  fn front_matter_skip_format_keeps_scalar_whitespace() {
+    let front_matter = "---\nmessage: |+\n  first\t   \n  second\n\n---\n\n";
+    let input = format!("{front_matter}#   Title\n");
+    let expected = format!("{front_matter}# Title\n");
+    let config = ConfigurationBuilder::new().front_matter_skip_format(true).build();
+
+    for input in [input.clone(), input.replace('\n', "\r\n"), input.replace('\n', "\r")] {
+      let result = format_text(&input, &config, &ArenaPool::new(), |_, _, _| Ok(None)).unwrap();
+      assert_eq!(result.as_deref(), Some(expected.as_str()));
+    }
+  }
+
+  #[test]
   fn nested_markdown_forwards_inner_tags() {
     let config = ConfigurationBuilder::new().build();
     for outer_tag in ["markdown", "md", "MD", "Markdown"] {
