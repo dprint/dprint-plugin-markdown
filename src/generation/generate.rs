@@ -744,9 +744,10 @@ fn gen_heading<'a>(heading: &Heading<'a>, position: NodePosition, context: &mut 
   // directly above, as it would be underlined along with the heading's text.
   //
   // Beside a task list marker a heading can only be written as setext (see
-  // `is_heading_beside_task_list_marker`), and its text is the task's, which
-  // doesn't begin a block. Where the configuration asks for atx, its text isn't
-  // wrapped there, the same as an atx heading's
+  // `is_written_beside_task_list_marker`), and its text is the task's, which
+  // doesn't begin a block. Its text isn't wrapped there, the same as an atx
+  // heading's, since a line of it that ended after what reads as a link
+  // destination would be read as a link reference definition
   let beside_task_list_marker = position.after_task_list_marker;
   if heading.level < 3
     && (beside_task_list_marker
@@ -757,7 +758,7 @@ fn gen_heading<'a>(heading: &Heading<'a>, position: NodePosition, context: &mut 
           .first()
           .is_some_and(|child| child.starts_block_at_block_start(context.file_text) && !is_equals_underline(child)))
   {
-    let children = if beside_task_list_marker && context.configuration.heading_kind != HeadingKind::Setext {
+    let children = if beside_task_list_marker {
       context.with_no_text_wrap(|context| gen_nodes(heading.children, context))
     } else {
       context.with_maybe_no_new_lines(|context| gen_nodes(heading.children, context))
@@ -3156,17 +3157,22 @@ fn gen_item<'a>(item: &Item<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
     // paragraph the marker begins, so anything else the item begins with is
     // written on the lines below it
     match item.children.first() {
-      Some(first) if is_task_list_marker_text(first) || is_heading_beside_task_list_marker(first, marker, context) => {
+      Some(first) if is_written_beside_task_list_marker(first, marker, context) => {
         items.push_space();
         context.mark_after_task_list_marker();
       }
       first => {
         if let Some(first) = first.or(item.sub_lists.first()) {
+          // cmark-gfm only reads a task list marker that has whitespace after
+          // it on its line, so the space the file had there is kept
+          if context.file_text[marker.span.end..].starts_with([' ', '\t']) {
+            items.push_sc(sc!(" "));
+          }
           let blank_lines = get_blank_lines_above(first, 0, context);
           items.extend(get_blank_lines(context.arena, blank_lines));
-          // cmark-gfm only reads a task list marker that has a space after
-          // it, so to it the marker alone is the paragraph `[ ]`, which dashes
-          // directly below would underline into a heading
+          // without a space after it, cmark-gfm reads the marker as the
+          // paragraph `[ ]`, which dashes directly below would underline into
+          // a heading
           if blank_lines == 0 {
             context.mark_after_paragraph();
           }
@@ -3369,26 +3375,27 @@ fn gen_task_list_marker<'a>(marker: &TaskListMarker, context: &mut Context<'a>) 
   items
 }
 
-/// Whether the node can be written beside a task list marker, which begins a
+/// Whether the node is written beside a task list marker, which begins a
 /// paragraph: what follows the marker on its line is that paragraph's text,
 /// the link reference definitions it begins with, or the header of a table or
-/// the term of a definition list that the lines below it make of it. A heading
-/// is only written beside it where its text is (see
-/// `is_heading_beside_task_list_marker`).
-fn is_task_list_marker_text(node: &Node) -> bool {
-  matches!(
-    node,
-    Node::Paragraph(_) | Node::LinkReference(_) | Node::Table(_) | Node::DefinitionList(_)
-  ) || is_inline_node(node)
-}
-
-/// Whether the node is a heading whose text is beside the task list marker,
-/// which the line below underlines into one. It's written beside the marker
-/// as a setext heading, since an atx heading there would be the task's text
-/// and one written below the marker would leave the marker alone on its line,
-/// which cmark-gfm doesn't read as one.
-fn is_heading_beside_task_list_marker(node: &Node, marker: &TaskListMarker, context: &Context) -> bool {
-  matches!(node, Node::Heading(_)) && !context.file_text[marker.span.end..node.span().start].contains(['\n', '\r'])
+/// the term of a definition list that the lines below it make of it. An html
+/// comment there is the html block it starts.
+///
+/// A heading the item begins with is written beside the marker as a setext
+/// heading, wherever its text was written, unless a blank line separates it
+/// from the marker. An atx heading there would be the task's text, and one
+/// written below the marker would leave the marker alone on its line, which
+/// cmark-gfm doesn't read as one. Only headings of level 1 and 2 with some
+/// text can be setext.
+fn is_written_beside_task_list_marker(node: &Node, marker: &TaskListMarker, context: &Context) -> bool {
+  match node {
+    Node::Paragraph(_) | Node::LinkReference(_) | Node::Table(_) | Node::DefinitionList(_) => true,
+    Node::Heading(heading) => {
+      heading.level < 3 && !heading.children.is_empty() && !context.has_leading_blankline(heading.span.start)
+    }
+    Node::Html(html) if html.is_block => !context.file_text[marker.span.end..html.span.start].contains(['\n', '\r']),
+    node => is_inline_node(node),
+  }
 }
 
 fn gen_horizontal_rule<'a>(_: &HorizontalRule, position: NodePosition, context: &Context<'a>) -> PrintItems<'a> {

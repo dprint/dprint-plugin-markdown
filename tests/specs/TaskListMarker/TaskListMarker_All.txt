@@ -142,7 +142,7 @@
 
 !! should keep a block below a marker with nothing beside it !!
 - [ ]
-  # Heading
+  ### Heading
 - [ ]
   ```sh
   npm install
@@ -156,7 +156,7 @@
 
 [expect]
 - [ ]
-  # Heading
+  ### Heading
 - [ ]
   ```sh
   npm install
@@ -173,17 +173,12 @@
   ---
 - [x] 1. Not a list
   ===
-- [ ]
-  Below
-  ---
 
 [expect]
 - [ ] Heading
   -------
 - [x] 1. Not a list
   =============
-- [ ]
-  ## Below
 
 !! should keep the text beside the marker that a table or definition list is made of beside it !!
 - [ ] | a | b |
@@ -196,3 +191,80 @@
   | - | - |
 - [ ] term
   : definition
+
+!! should write a heading the item begins with beside a marker with nothing beside it !!
+- [ ]
+  # Heading
+- [ ]
+  Below
+  ---
+- [ ]
+
+  # Apart
+
+[expect]
+- [ ] Heading
+  =======
+- [ ] Below
+  -----
+- [ ]
+
+  # Apart
+
+!! should keep the space after a marker with nothing beside it !!
+- [ ] 
+  ```sh
+  npm install
+  ```
+- [x]	
+  - nested
+
+[expect]
+- [ ] 
+  ```sh
+  npm install
+  ```
+- [x] 
+  - nested
+
+!! should apply an ignore comment beside the marker to the block below it !!
+- [ ] <!-- dprint-ignore -->
+  # keep   this
+- [ ] <!-- dprint-ignore -->
+
+  ```js
+  a  =  1
+  ```
+- [x] <!-- dprint-ignore --> Do   this
+- [x] b
+
+[expect]
+- [ ] <!-- dprint-ignore -->
+  # keep   this
+- [ ] <!-- dprint-ignore -->
+
+  ```js
+  a  =  1
+  ```
+- [x] <!-- dprint-ignore --> Do   this
+- [x] b
+
+!! should apply an ignore start comment beside the marker to the blocks below it !!
+- [ ] <!-- dprint-ignore-start -->
+  Compare:
+
+  | a | b |
+  |-|-|
+
+  <!-- dprint-ignore-end -->
+- [ ] b
+
+[expect]
+- [ ] <!-- dprint-ignore-start -->
+  Compare:
+
+  | a | b |
+  |-|-|
+
+  <!-- dprint-ignore-end -->
+- [ ] b

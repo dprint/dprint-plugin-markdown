@@ -1176,3 +1176,42 @@ b
     }
   ]
 }
+[[test]] an html comment after a task list marker is the html block it starts
+- [ ] <!-- c -->
+[[ast]]
+{
+  "kind": "SourceFile",
+  "span": [0, 16],
+  "text": "- [ ] <!-- c -->",
+  "children": [
+    {
+      "kind": "List",
+      "span": [0, 16],
+      "text": "- [ ] <!-- c -->",
+      "markerChar": "-",
+      "listKind": "Bullet",
+      "children": [
+        {
+          "kind": "Item",
+          "span": [0, 16],
+          "text": "- [ ] <!-- c -->",
+          "markerSpan": [0, 1],
+          "marker": {
+            "kind": "TaskListMarker",
+            "span": [2, 5],
+            "text": "[ ]",
+            "isChecked": false
+          },
+          "children": [
+            {
+              "kind": "Html",
+              "span": [6, 16],
+              "text": "<!-- c -->",
+              "isBlock": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

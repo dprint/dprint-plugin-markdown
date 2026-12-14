@@ -1,0 +1,8 @@
+~~ heading.kind: setext, textWrap: always, lineWidth: 40 ~~
+!! should not wrap a heading beside a task list marker !!
+- [ ] [docs]: https://example.com/a/long/path ok
+  ---
+
+[expect]
+- [ ] [docs]: https://example.com/a/long/path ok
+  ------------------------------------------
