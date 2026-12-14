@@ -326,3 +326,136 @@ d   e
 > b   c
 
 d e
+
+!! should not add a line after an ignore comment that ends what it is in !!
+- a <!-- dprint-ignore -->
+- b   c
+- d
+  <!-- dprint-ignore -->
+- e   f
+
+g <!-- dprint-ignore -->
+
+h   i
+
+> j
+>
+> <!-- dprint-ignore -->
+
+k[^1]
+
+[^1]: l <!-- dprint-ignore -->
+
+m
+
+<!-- dprint-ignore -->
+
+[expect]
+- a <!-- dprint-ignore -->
+- b c
+- d
+  <!-- dprint-ignore -->
+- e f
+
+g <!-- dprint-ignore -->
+
+h i
+
+> j
+>
+> <!-- dprint-ignore -->
+
+k[^1]
+
+[^1]: l <!-- dprint-ignore -->
+
+m
+
+<!-- dprint-ignore -->
+
+!! should keep a decoration or link that ends with an ignore comment on one line !!
+*a <!-- dprint-ignore -->* b   c
+
+**a <!-- dprint-ignore -->** d   e
+
+~~a <!-- dprint-ignore -->~~ f   g
+
+[a <!-- dprint-ignore -->](/u) h   i
+
+[expect]
+_a <!-- dprint-ignore -->_ b c
+
+**a <!-- dprint-ignore -->** d e
+
+~~a <!-- dprint-ignore -->~~ f g
+
+[a <!-- dprint-ignore -->](/u) h i
+
+!! should write what an ignore comment applies to on its line where it was !!
+# a <!-- dprint-ignore --> keep   this
+
+b <!-- dprint-ignore --> keep   this
+c   d
+
+- e <!-- dprint-ignore --> *keep*   this
+  f   g
+
+[expect]
+# a <!-- dprint-ignore --> keep   this
+
+b <!-- dprint-ignore --> keep   this
+c d
+
+- e <!-- dprint-ignore --> *keep* this
+  f g
+
+!! should write a hard break after an ignore comment as a break !!
+a <!-- dprint-ignore -->\
+keep   this
+
+b <!-- dprint-ignore -->  
+keep   this
+
+c <!-- dprint-ignore -->
+\
+keep   this
+
+[expect]
+a <!-- dprint-ignore -->\
+keep this
+
+b <!-- dprint-ignore -->\
+keep this
+
+c <!-- dprint-ignore -->\
+keep this
+
+!! should keep a double space hard break after ignored text that ends with a backslash !!
+a <!-- dprint-ignore --> keep   this\  
+next   line
+
+b <!-- dprint-ignore -->
+keep   this\  
+next   line
+
+c <!-- dprint-ignore --> keep   this\\  
+next   line
+
+[expect]
+a <!-- dprint-ignore --> keep   this\  
+next line
+
+b <!-- dprint-ignore -->
+keep   this\  
+next line
+
+c <!-- dprint-ignore --> keep   this\\\
+next line
+
+!! should keep a hard break after ignored text that ends with a backslash and a space !!
+a <!-- dprint-ignore --> keep   this\ \
+next   line
+
+[expect]
+a <!-- dprint-ignore --> keep   this\  
+next line

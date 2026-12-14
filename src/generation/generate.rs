@@ -621,25 +621,40 @@ fn gen_nodes_within_breaks<'a>(nodes: &[Node<'a>], context: &mut Context<'a>) ->
     if let Node::Html(html) = node {
       let html_text = html.span.text(context.file_text);
       if context.is_ignore_comment(html_text) {
-        items.push_signal(Signal::NewLine);
         if let Some(node) = node_iterator.next() {
-          if context.has_leading_blankline(node.span().start) {
-            items.push_signal(Signal::NewLine);
-          }
-
-          // the node's line is written from its start, so that the indentation
-          // written before an indented code block is kept
           let node_span = node.span();
-          let line_start = context.file_text[..node_span.start]
-            .rfind('\n')
-            .map(|index| index + 1)
-            .unwrap_or(0);
-          items.extend(gen_ignored_text(
-            context.file_text[line_start..node_span.end].trim_end_matches(WHITESPACE),
-            true,
-            context,
-          ));
-
+          let between = &context.file_text[html.span.end..node_span.start];
+          if matches!(node, Node::HardBreak(_)) {
+            // a hard break's span leaves out the line ending that's part of
+            // it, so it's written as a break rather than as the text it was
+            items.extend(generate(node, context));
+          } else if between.contains('\n') {
+            items.push_signal(Signal::NewLine);
+            if context.has_leading_blankline(node_span.start) {
+              items.push_signal(Signal::NewLine);
+            }
+            // the node's line is written from its start, so that the
+            // indentation written before an indented code block is kept
+            let line_start = context.file_text[..node_span.start]
+              .rfind('\n')
+              .map(|index| index + 1)
+              .unwrap_or(0);
+            items.extend(gen_ignored_text(
+              context.file_text[line_start..node_span.end].trim_end_matches(WHITESPACE),
+              true,
+              context,
+            ));
+            context.mark_after_ignored_text();
+          } else {
+            // a node on the comment's line is written right after it as it
+            // was, since its line's start holds what's before the comment
+            items.extend(gen_ignored_text(
+              context.file_text[html.span.end..node_span.end].trim_end_matches(WHITESPACE),
+              false,
+              context,
+            ));
+            context.mark_after_ignored_text();
+          }
           last_node = Some(node);
         }
       } else if context.is_ignore_start_comment(html_text) {
@@ -3362,8 +3377,14 @@ fn gen_hard_break<'a>(hard_break: &HardBreak, position: NodePosition, context: &
       // against it are being written as they were and are read by it
       !context.file_text[hard_break.span.start..].starts_with('\\')
     } else {
-      context.configuration.hard_break_kind == HardBreakKind::DoubleSpace
-        && !context.is_line_start(hard_break.span.start)
+      // ignored text keeps a backslash it ends with as it was, which a
+      // backslash written after it would escape rather than break the line.
+      // The whitespace between them isn't written, so it doesn't keep them apart
+      let follows_ignored_backslash = position.after_ignored_text
+        && ends_with_unescaped_backslash(context.file_text[..hard_break.span.start].trim_end_matches([' ', '\t']));
+      follows_ignored_backslash
+        || context.configuration.hard_break_kind == HardBreakKind::DoubleSpace
+          && !context.is_line_start(hard_break.span.start)
     };
     if writes_double_space {
       // the two spaces sit at the end of the line, where they take no visible
@@ -4229,6 +4250,11 @@ fn alloc_repeated(arena: &Arena, character: char, count: usize) -> &str {
 /// before it.
 fn is_backslash_against_text(hard_break: &HardBreak, file_text: &str) -> bool {
   file_text[hard_break.span.start..].starts_with('\\') && !file_text[..hard_break.span.start].ends_with([' ', '\t'])
+}
+
+/// Whether the text ends with a backslash that isn't escaped by another.
+fn ends_with_unescaped_backslash(text: &str) -> bool {
+  (text.len() - text.trim_end_matches('\\').len()) % 2 == 1
 }
 
 #[cfg(test)]
