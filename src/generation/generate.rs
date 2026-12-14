@@ -855,7 +855,7 @@ fn gen_paragraph<'a>(paragraph: &Paragraph<'a>, position: NodePosition, context:
   let mut items = PrintItems::new(context.arena);
 
   if let Some(marker) = &paragraph.marker {
-    items.extend(gen_task_list_marker(marker, context));
+    items.extend(gen_task_list_marker(marker, !paragraph.children.is_empty(), context));
     if !paragraph.children.is_empty() {
       items.push_space();
     }
@@ -3169,16 +3169,21 @@ fn gen_item<'a>(item: &Item<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
   let mut items = PrintItems::new(context.arena);
 
   if let Some(marker) = &item.marker {
-    items.extend(gen_task_list_marker(marker, context));
+    let first_beside = item
+      .children
+      .first()
+      .filter(|first| is_written_beside_task_list_marker(first, marker, context));
+    items.extend(gen_task_list_marker(marker, first_beside.is_some(), context));
     // what follows the marker on its line is read as the text of the
     // paragraph the marker begins, so anything else the item begins with is
     // written on the lines below it
-    match item.children.first() {
-      Some(first) if is_written_beside_task_list_marker(first, marker, context) => {
+    match first_beside {
+      Some(first) => {
         items.push_space();
         context.mark_after_task_list_marker(first.span().start);
       }
-      first => {
+      None => {
+        let first = item.children.first();
         // cmark-gfm only reads a task list marker that has whitespace after it
         // on its line, so the space the file had there is kept
         if has_space_after(marker, context) {
@@ -3386,9 +3391,20 @@ fn gen_task_list_marker_children<'a>(
   items
 }
 
-fn gen_task_list_marker<'a>(marker: &TaskListMarker, context: &mut Context<'a>) -> PrintItems<'a> {
+/// Writes a task list marker, which `has_text_beside` says is followed by
+/// text on its line.
+fn gen_task_list_marker<'a>(
+  marker: &TaskListMarker,
+  has_text_beside: bool,
+  context: &mut Context<'a>,
+) -> PrintItems<'a> {
   let mut items = PrintItems::new(context.arena);
-  if marker.is_checked {
+  // with nothing after it on its line, cmark-gfm reads the marker as the text
+  // it is, which an `[X]` written as `[x]` would change
+  let is_text = !has_text_beside && !has_space_after(marker, context);
+  if marker.is_checked && is_text && context.file_text[marker.span.start..].starts_with("[X]") {
+    items.push_sc(sc!("[X]"));
+  } else if marker.is_checked {
     items.push_sc(sc!("[x]"));
   } else {
     items.push_sc(sc!("[ ]"));

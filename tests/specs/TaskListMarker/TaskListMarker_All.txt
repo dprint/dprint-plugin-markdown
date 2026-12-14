@@ -343,3 +343,15 @@
   =====
 - [ ] <!-- c -->
   # h
+
+!! should keep an uppercase marker cmark-gfm reads as text as it was !!
+- [X]
+  # Heading
+- [X] 
+  # Heading
+
+[expect]
+- [X]
+  # Heading
+- [x] 
+  # Heading
