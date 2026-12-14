@@ -1,0 +1,16 @@
+~~ heading.kind: setext ~~
+!! should write a heading the text beside a task list marker is underlined into beside it !!
+* [ ] Heading
+  ---
+
+[expect]
+- [ ] Heading
+  -------
+
+!! should keep an atx heading below an html comment beside a task list marker !!
+- [ ] <!-- c -->
+  # h
+
+[expect]
+- [ ] <!-- c -->
+  # h

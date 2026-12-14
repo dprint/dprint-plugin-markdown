@@ -162,12 +162,20 @@ pub struct NodePosition {
   /// The marker of the list item the node is written directly after, which
   /// takes the place of the indentation its first line would have.
   pub marker: Option<ListItemMarker>,
+  /// Whether the node is written directly after a task list marker, which
+  /// begins a paragraph, so the node's first line reads as text of it whatever
+  /// block it would start elsewhere.
+  pub after_task_list_marker: bool,
   /// Whether a list is written directly above the node, which would take the
   /// indentation of anything indented into its last item.
   pub after_list: bool,
   /// Whether a paragraph is written directly above the node with no blank line
   /// between, which a line of dashes below would turn into a heading.
   pub after_paragraph: bool,
+  /// Whether an html block written beside a task list marker is directly
+  /// above the node with no blank line between. cmark-gfm reads it as the text
+  /// of the task's paragraph, which a line of dashes below underlines.
+  pub after_task_list_html: bool,
   /// Whether a link reference definition is written directly above the node
   /// with no blank line between, where the node's first line reads as text of
   /// the paragraph the definition began rather than as the block it would
@@ -229,6 +237,10 @@ pub struct Context<'a> {
   /// task list marker is indented, which every line of that text is written
   /// with.
   pub task_list_text_indent: u32,
+  /// Where the node read as the text of the paragraph the last task list
+  /// marker begins starts, which cmark-gfm reads that way even where it's a
+  /// block of its own here (ex. an html comment beside the marker).
+  task_list_text_start: Option<usize>,
   is_in_list_count: u32,
   /// The indentation level each surrounding block quote started at, from outermost to innermost.
   block_quote_base_indents: Vec<u32>,
@@ -330,6 +342,7 @@ impl<'a> Context<'a> {
       footnote_labels,
       indent_level: 0,
       task_list_text_indent: 0,
+      task_list_text_start: None,
       is_in_list_count: 0,
       block_quote_base_indents: Vec::new(),
       block_quote_content_starts: Vec::new(),
@@ -551,6 +564,20 @@ impl<'a> Context<'a> {
     self.next_position.marker = Some(self.list_marker);
   }
 
+  /// Marks that a task list marker was just written out, so that the node
+  /// starting at `start`, which comes directly after it, can tell it will be
+  /// read as the text of a paragraph.
+  pub fn mark_after_task_list_marker(&mut self, start: usize) {
+    self.next_position.after_task_list_marker = true;
+    self.task_list_text_start = Some(start);
+  }
+
+  /// Whether the node starting here is read as the text of the paragraph a
+  /// task list marker begins.
+  pub fn is_task_list_text(&self, start: usize) -> bool {
+    self.task_list_text_start == Some(start)
+  }
+
   /// The marker of the list item being generated.
   pub fn list_item_marker(&self) -> ListItemMarker {
     self.list_marker
@@ -572,6 +599,12 @@ impl<'a> Context<'a> {
   /// what comes next, which a line of dashes would underline into a heading.
   pub fn mark_after_paragraph(&mut self) {
     self.next_position.after_paragraph = true;
+  }
+
+  /// Marks that an html block written beside a task list marker was just
+  /// written out with nothing between it and what comes next.
+  pub fn mark_after_task_list_html(&mut self) {
+    self.next_position.after_task_list_html = true;
   }
 
   /// Marks that a list was just written out, which would take the indentation

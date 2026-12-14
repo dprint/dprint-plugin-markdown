@@ -43,7 +43,9 @@ pub struct ContentLine<'a> {
   /// Whether the line was taken as the lazy continuation of a paragraph within
   /// a container it doesn't carry the prefix of. Such a line can only ever be
   /// more of that paragraph, so nothing that would otherwise begin on it
-  /// (ex. a setext heading's underline, or another list item) does.
+  /// (ex. a setext heading's underline, or another list item) does. The text
+  /// after a task list marker is read the same way, as the paragraph the
+  /// marker begins.
   pub is_lazy: bool,
 }
 

@@ -259,3 +259,11 @@ term
 
      !!! note
          at CommonMark's column
+
+== should keep a header beside a task list marker as the task's text ==
+- [ ] !!! note "Title"
+- [x] ??? tip
+
+[expect]
+- [ ] !!! note "Title"
+- [x] ??? tip

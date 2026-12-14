@@ -123,3 +123,266 @@
 [expect]
 - [ ] x  
       ***[a](/u)a*
+
+!! should keep the text beside the marker as the task's text whatever it looks like !!
+- [ ] 1. Install the dependencies
+- [ ] 2) Run the tests
+- [x] - Tidy up
+- [ ] * Write the changelog
+- [ ] # Not a heading #
+- [ ] > Not a quote
+
+[expect]
+- [ ] 1. Install the dependencies
+- [ ] 2) Run the tests
+- [x] - Tidy up
+- [ ] * Write the changelog
+- [ ] # Not a heading #
+- [ ] > Not a quote
+
+!! should keep a block below a marker with nothing beside it !!
+- [ ]
+  ### Heading
+- [ ]
+  ```sh
+  npm install
+  ```
+- [ ]
+      code
+- [ ]
+  ***
+- [x]
+  - nested
+
+[expect]
+- [ ]
+  ### Heading
+- [ ]
+  ```sh
+  npm install
+  ```
+- [ ]
+      code
+- [ ]
+  ***
+- [x]
+  - nested
+
+!! should write a heading the text beside the marker is underlined into beside the marker !!
+- [ ] Heading
+  ---
+- [x] 1. Not a list
+  ===
+
+[expect]
+- [ ] Heading
+  -------
+- [x] 1. Not a list
+  =============
+
+!! should keep the text beside the marker that a table or definition list is made of beside it !!
+- [ ] | a | b |
+  | - | - |
+- [ ] term
+  : definition
+
+[expect]
+- [ ] | a | b |
+  | - | - |
+- [ ] term
+  : definition
+
+!! should write a setext heading the item begins with beside a marker with a space after it !!
+- [ ] 
+  Title
+  ===
+- [ ]
+  Below
+  ---
+- [ ]
+
+  Apart
+  ---
+
+[expect]
+- [ ] Title
+  =====
+- [ ]
+  Below
+  -----
+- [ ]
+
+  ## Apart
+
+!! should keep an atx heading below a marker with nothing beside it !!
+- [ ]
+  # Heading
+- [ ]
+  # [a]: /u
+- [ ] 
+  ## <!-- c --> x
+
+[expect]
+- [ ]
+  # Heading
+- [ ]
+  # [a]: /u
+- [ ] 
+  ## <!-- c --> x
+
+!! should keep the space after a marker with nothing beside it !!
+- [ ] 
+  ```sh
+  npm install
+  ```
+- [x]	
+  - nested
+
+[expect]
+- [ ] 
+  ```sh
+  npm install
+  ```
+- [x] 
+  - nested
+
+!! should apply an ignore comment beside the marker to the block below it !!
+- [ ] <!-- dprint-ignore -->
+  # keep   this
+- [ ] <!-- dprint-ignore -->
+
+  ```js
+  a  =  1
+  ```
+- [x] <!-- dprint-ignore --> Do   this
+- [x] b
+
+[expect]
+- [ ] <!-- dprint-ignore -->
+  # keep   this
+- [ ] <!-- dprint-ignore -->
+
+  ```js
+  a  =  1
+  ```
+- [x] <!-- dprint-ignore --> Do   this
+- [x] b
+
+!! should apply an ignore start comment beside the marker to the blocks below it !!
+- [ ] <!-- dprint-ignore-start -->
+  Compare:
+
+  | a | b |
+  |-|-|
+
+  <!-- dprint-ignore-end -->
+- [ ] b
+
+[expect]
+- [ ] <!-- dprint-ignore-start -->
+  Compare:
+
+  | a | b |
+  |-|-|
+
+  <!-- dprint-ignore-end -->
+- [ ] b
+
+!! should keep the space after an empty marker !!
+- [ ] 
+- [x] 
+- [ ]
+
+[expect]
+- [ ] 
+- [x] 
+- [ ]
+
+!! should keep an html comment indented as far as code beside the marker !!
+- [ ]     <!-- c -->
+  ***
+
+[expect]
+- [ ] <!-- c -->
+  ***
+
+!! should keep an unbroken run of dashes below an html comment beside the marker and write other thematic breaks there with asterisks !!
+- [ ] <!-- c --> Release notes
+  ---
+- [ ] <!-- c -->
+  * * *
+- [ ] <!-- c -->
+  - - -
+- [ ] <!-- c -->
+  -- -
+- [ ] <!-- c -->
+  - ---
+
+[expect]
+- [ ] <!-- c --> Release notes
+  ---
+- [ ] <!-- c -->
+  ***
+- [ ] <!-- c -->
+  ***
+- [ ] <!-- c -->
+  ***
+- [ ] <!-- c -->
+  ***
+
+!! should keep the kind of a heading below an html comment beside the marker !!
+- [ ] <!-- c --> intro
+  Title
+  ===
+- [ ] <!-- c -->
+  # h
+
+[expect]
+- [ ] <!-- c --> intro
+  Title
+  =====
+- [ ] <!-- c -->
+  # h
+
+!! should keep an uppercase marker cmark-gfm reads as text as it was !!
+- [X]
+  # Heading
+- [X] 
+  # Heading
+
+[expect]
+- [X]
+  # Heading
+- [x] 
+  # Heading
+
+!! should keep what is below a marker without whitespace after it below it !!
+- [ ]
+  text
+- [X]
+  [a]: /u
+- [ ] 
+  beside
+
+- [x]
+
+  apart
+
+[expect]
+- [ ]
+  text
+- [X]
+  [a]: /u
+- [ ] beside
+
+- [x]
+
+  apart
+
+!! should escape an underline below a marker without whitespace after it !!
+- [x]
+===
+
+[expect]
+- [x]
+  \===

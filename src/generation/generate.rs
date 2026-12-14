@@ -604,12 +604,21 @@ fn gen_nodes_within_breaks<'a>(nodes: &[Node<'a>], context: &mut Context<'a>) ->
     }
     // a line of dashes directly below a paragraph underlines it into a heading.
     // everywhere but within a list a blank line is written between the two,
-    // which leaves nothing for the dashes to underline
-    if matches!(last_node, Some(Node::Paragraph(_)))
-      && context.is_in_list()
-      && !context.has_leading_blankline(node.span().start)
-    {
-      context.mark_after_paragraph();
+    // which leaves nothing for the dashes to underline. An html block beside
+    // a task list marker is that paragraph's text to cmark-gfm
+    let is_task_list_html = match last_node {
+      Some(Node::Paragraph(_)) => Some(false),
+      Some(Node::Html(html)) if context.is_task_list_text(html.span.start) => Some(true),
+      _ => None,
+    };
+    if let Some(is_task_list_html) = is_task_list_html {
+      if context.is_in_list() && !context.has_leading_blankline(node.span().start) {
+        if is_task_list_html {
+          context.mark_after_task_list_html();
+        } else {
+          context.mark_after_paragraph();
+        }
+      }
     }
     if matches!(node, Node::HardBreak(_)) && last_node.is_some_and(ends_with_bare_url) {
       context.mark_after_bare_url();
@@ -741,16 +750,36 @@ fn gen_heading<'a>(heading: &Heading<'a>, position: NodePosition, context: &mut 
   // comment at the start of a line is a block of its own, which nothing can
   // underline. The heading's text begins a block rather than interrupting one,
   // so it's what a block start reads that decides this. Nor can a paragraph be
-  // directly above, as it would be underlined along with the heading's text
-  if heading.level < 3
-    && context.configuration.heading_kind == HeadingKind::Setext
-    && !position.after_paragraph
-    && !heading
-      .children
-      .first()
-      .is_some_and(|child| child.starts_block_at_block_start(context.file_text) && !is_equals_underline(child))
-  {
-    let children = context.with_maybe_no_new_lines(|context| gen_nodes(heading.children, context));
+  // directly above, as it would be underlined along with the heading's text.
+  //
+  // Beside a task list marker a heading can only be written as setext (see
+  // `is_written_beside_task_list_marker`), and its text is the task's, which
+  // doesn't begin a block. Its text isn't wrapped there, the same as an atx
+  // heading's, since a line of it that ended after what reads as a link
+  // destination would be read as a link reference definition.
+  //
+  // Below an html block beside a task list marker, cmark-gfm reads the html
+  // as the text of the task's paragraph, which a setext heading's text goes
+  // on from and an atx heading's doesn't, so it's written as the file had it.
+  let beside_task_list_marker = position.after_task_list_marker;
+  let writes_setext = if beside_task_list_marker {
+    true
+  } else if position.after_task_list_html {
+    heading.style == crate::parser::HeadingStyle::Setext
+  } else {
+    context.configuration.heading_kind == HeadingKind::Setext
+      && !position.after_paragraph
+      && !heading
+        .children
+        .first()
+        .is_some_and(|child| child.starts_block_at_block_start(context.file_text) && !is_equals_underline(child))
+  };
+  if heading.level < 3 && writes_setext {
+    let children = if beside_task_list_marker {
+      context.with_no_text_wrap(|context| gen_nodes(heading.children, context))
+    } else {
+      context.with_maybe_no_new_lines(|context| gen_nodes(heading.children, context))
+    };
     let (children, cloned_children) = clone_items(children);
 
     // render the heading text with the actual line width so wrapping is
@@ -826,7 +855,7 @@ fn gen_paragraph<'a>(paragraph: &Paragraph<'a>, position: NodePosition, context:
   let mut items = PrintItems::new(context.arena);
 
   if let Some(marker) = &paragraph.marker {
-    items.extend(gen_task_list_marker(marker, context));
+    items.extend(gen_task_list_marker(marker, !paragraph.children.is_empty(), context));
     if !paragraph.children.is_empty() {
       items.push_space();
     }
@@ -850,17 +879,26 @@ fn gen_paragraph<'a>(paragraph: &Paragraph<'a>, position: NodePosition, context:
     // the first line of a paragraph has nothing above it to be read together
     // with, so less of what it holds is markup than on the lines after it --
     // unless it follows a definition, where it holds whatever its position
-    // kept from being a block of its own
-    let mut escape: fn(&str) -> Option<usize> = if position.after_definition {
-      block_start_escape_after_definition
+    // kept from being a block of its own. Beside a task list marker, which
+    // begins the paragraph, it isn't where a line begins, so none of it is
+    // (ex. the `1.` of `- [ ] 1. step`). Right below the text of another
+    // paragraph, such as a task list marker cmark-gfm reads as text, it's
+    // written where that text goes on, so it's escaped as a line within a
+    // paragraph is (ex. a `===` that was text would underline it there)
+    let mut escape: Option<fn(&str) -> Option<usize>> = if position.after_task_list_marker {
+      None
+    } else if position.after_paragraph {
+      Some(line_start_escape)
+    } else if position.after_definition {
+      Some(block_start_escape_after_definition)
     } else {
-      block_start_escape
+      Some(block_start_escape)
     };
     let mut at_line_start = true;
     for child in paragraph.children {
       if at_line_start {
         line_starts.push(child.span().start);
-        if let Node::Text(text) = child {
+        if let (Node::Text(text), Some(escape)) = (child, escape) {
           if let Some(position) = line_start_escape_position(text, file_text, escape) {
             block_starts.push(BlockStartEscape {
               text_start: text.span.start,
@@ -874,7 +912,7 @@ fn gen_paragraph<'a>(paragraph: &Paragraph<'a>, position: NodePosition, context:
       }
       at_line_start = matches!(child, Node::HardBreak(_));
       if at_line_start {
-        escape = line_start_escape;
+        escape = Some(line_start_escape);
       }
     }
     ParagraphEscapes {
@@ -3136,15 +3174,46 @@ fn gen_item<'a>(item: &Item<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
   let mut items = PrintItems::new(context.arena);
 
   if let Some(marker) = &item.marker {
-    items.extend(gen_task_list_marker(marker, context));
-    if !item.children.is_empty() {
-      items.push_space();
+    let first_beside = item
+      .children
+      .first()
+      .filter(|first| is_written_beside_task_list_marker(first, marker, context));
+    items.extend(gen_task_list_marker(marker, first_beside.is_some(), context));
+    // what follows the marker on its line is read as the text of the
+    // paragraph the marker begins, so anything else the item begins with is
+    // written on the lines below it
+    match first_beside {
+      Some(first) => {
+        items.push_space();
+        context.mark_after_task_list_marker(first.span().start);
+      }
+      None => {
+        let first = item.children.first();
+        // cmark-gfm only reads a task list marker that has whitespace after it
+        // on its line, so the space the file had there is kept
+        if has_space_after(marker, context) {
+          items.push_sc(sc!(" "));
+        }
+        if let Some(first) = first.or(item.sub_lists.first()) {
+          let blank_lines = get_blank_lines_above(first, 0, context);
+          items.extend(get_blank_lines(context.arena, blank_lines));
+          // without a space after it, cmark-gfm reads the marker as the
+          // paragraph `[ ]`, which dashes directly below would underline into
+          // a heading
+          if blank_lines == 0 {
+            context.mark_after_paragraph();
+            // that paragraph is part of the text of a setext heading below
+            // it, so the heading is kept setext like one beside the marker
+            if matches!(first, Node::Heading(heading) if heading.style == crate::parser::HeadingStyle::Setext) {
+              context.mark_after_task_list_marker(first.span().start);
+            }
+          }
+        }
+      }
     }
-  }
-
-  // what the item begins with is written beside its marker, unless a blank
-  // line puts it on a line of its own
-  if let Some(first) = item.children.first() {
+  } else if let Some(first) = item.children.first() {
+    // what the item begins with is written beside its marker, unless a blank
+    // line puts it on a line of its own
     if !context.has_leading_blankline(first.span().start) {
       context.mark_marker_beside();
     }
@@ -3289,21 +3358,24 @@ fn gen_task_list_marker_children<'a>(
 ) -> PrintItems<'a> {
   // the split below is only for the marker, and it would separate an ignore
   // comment from the node it applies to
-  let Some(_) = marker else {
+  let Some(marker) = marker else {
     return gen_nodes(children, context);
   };
   let mut items = PrintItems::new(context.arena);
   // indent the children to beyond the task list marker
   let marker_indent = 4;
   context.task_list_text_indent += marker_indent;
-  let indent_child_index_end = children
-    .iter()
-    .position(|c| {
-      // only the text beside the marker is indented, as a block below it
-      // indented that far would be read as more of the text
-      !(matches!(c, Node::Paragraph(_)) || is_inline_node(c)) || context.has_leading_blankline(c.span().start)
-    })
-    .unwrap_or(children.len());
+  let indent_child_index_end = match children.first() {
+    Some(first) if is_written_beside_task_list_marker(first, marker, context) => children
+      .iter()
+      .position(|c| {
+        // only the text beside the marker is indented, as a block below it
+        // indented that far would be read as more of the text
+        !(matches!(c, Node::Paragraph(_)) || is_inline_node(c)) || context.has_leading_blankline(c.span().start)
+      })
+      .unwrap_or(children.len()),
+    _ => 0,
+  };
   items.extend(with_indent_times(
     gen_nodes(&children[..indent_child_index_end], context),
     marker_indent,
@@ -3327,9 +3399,20 @@ fn gen_task_list_marker_children<'a>(
   items
 }
 
-fn gen_task_list_marker<'a>(marker: &TaskListMarker, context: &mut Context<'a>) -> PrintItems<'a> {
+/// Writes a task list marker, which `has_text_beside` says is followed by
+/// text on its line.
+fn gen_task_list_marker<'a>(
+  marker: &TaskListMarker,
+  has_text_beside: bool,
+  context: &mut Context<'a>,
+) -> PrintItems<'a> {
   let mut items = PrintItems::new(context.arena);
-  if marker.is_checked {
+  // with nothing after it on its line, cmark-gfm reads the marker as the text
+  // it is, which an `[X]` written as `[x]` would change
+  let is_text = !has_text_beside && !has_space_after(marker, context);
+  if marker.is_checked && is_text && context.file_text[marker.span.start..].starts_with("[X]") {
+    items.push_sc(sc!("[X]"));
+  } else if marker.is_checked {
     items.push_sc(sc!("[x]"));
   } else {
     items.push_sc(sc!("[ ]"));
@@ -3338,13 +3421,63 @@ fn gen_task_list_marker<'a>(marker: &TaskListMarker, context: &mut Context<'a>) 
   items
 }
 
-fn gen_horizontal_rule<'a>(_: &HorizontalRule, position: NodePosition, context: &Context<'a>) -> PrintItems<'a> {
+/// Whether the node is written beside a task list marker, which begins a
+/// paragraph: what follows the marker on its line is that paragraph's text,
+/// the link reference definitions it begins with, or the header of a table or
+/// the term of a definition list that the lines below it make of it. An html
+/// comment there is the html block it starts.
+///
+/// A setext heading the item begins with is written beside the marker as
+/// setext, whether its text was written there or on the line below a marker
+/// with whitespace after it, unless a blank line separates them. An atx
+/// heading there would be the task's text, and one written below the marker
+/// would leave the marker alone on its line, which cmark-gfm doesn't read as
+/// one. An atx heading below the marker stays there, since its text could
+/// read as something else beside the marker (ex. a link reference
+/// definition).
+///
+/// What's below a marker without whitespace after it stays below it.
+/// cmark-gfm reads that marker as text without a checkbox, which the line
+/// below goes on with.
+fn is_written_beside_task_list_marker(node: &Node, marker: &TaskListMarker, context: &Context) -> bool {
+  let start = node.span().start;
+  let on_marker_line = is_on_marker_line(start, marker, context);
+  let can_join = on_marker_line || has_space_after(marker, context);
+  match node {
+    Node::Paragraph(_) | Node::LinkReference(_) | Node::Table(_) | Node::DefinitionList(_) => can_join,
+    Node::Heading(heading) => {
+      heading.style == crate::parser::HeadingStyle::Setext && !context.has_leading_blankline(start) && can_join
+    }
+    Node::Html(html) if html.is_block => on_marker_line,
+    node => is_inline_node(node),
+  }
+}
+
+/// Whether what starts here is on the task list marker's line.
+fn is_on_marker_line(start: usize, marker: &TaskListMarker, context: &Context) -> bool {
+  !context.file_text[marker.span.end..start].contains(['\n', '\r'])
+}
+
+/// Whether the task list marker has whitespace after it on its line, which
+/// cmark-gfm needs to read it as one.
+fn has_space_after(marker: &TaskListMarker, context: &Context) -> bool {
+  context.file_text[marker.span.end..].starts_with([' ', '\t'])
+}
+
+fn gen_horizontal_rule<'a>(rule: &HorizontalRule, position: NodePosition, context: &Context<'a>) -> PrintItems<'a> {
+  // below an html block beside a task list marker, an unbroken run of dashes
+  // the file had is the underline cmark-gfm reads it as, which is kept as it
+  // was. No other break is written as one (ex. `- - -` is a break there)
+  if position.after_task_list_html && rule.span.text(context.file_text).trim().bytes().all(|b| b == b'-') {
+    return "---".into_print_items(context.arena);
+  }
   // a break made of the same character as the marker beside it would read as
   // one long break instead (ex. `- ---`), and one made of dashes below a
   // paragraph would underline it into a heading
   let runs_together = |character| position.marker.is_some_and(|marker| marker.char == Some(character));
+  let below_text = position.after_paragraph || position.after_task_list_html;
   let text = match context.configuration.thematic_break_kind {
-    ThematicBreakKind::Dashes if runs_together('-') || position.after_paragraph => "***",
+    ThematicBreakKind::Dashes if runs_together('-') || below_text => "***",
     ThematicBreakKind::Dashes => "---",
     ThematicBreakKind::Asterisks if runs_together('*') => "---",
     ThematicBreakKind::Asterisks => "***",

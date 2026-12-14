@@ -115,7 +115,8 @@ impl<'a, 'c> BlockParser<'a, 'c> {
     let line = lines[index];
 
     // a line the container above took as the lazy continuation of a paragraph
-    // can only ever be more of that paragraph
+    // can only ever be more of that paragraph, and the text after a task list
+    // marker can only be the paragraph the marker begins
     if line.is_lazy {
       return self.parse_paragraph(lines, index, nodes);
     }
@@ -1911,7 +1912,19 @@ fn split_task_list_marker<'a>(content: Vec<ContentLine<'a>>) -> (Option<TaskList
     is_checked,
   };
   let mut content = content;
-  content[0] = trimmed.strip_bytes(3).strip_columns(1);
+  // the marker begins a paragraph, so what follows it on the line is that
+  // paragraph's text whatever block it would start elsewhere, the way a lazy
+  // line is read (ex. `- [ ] 1. step` is a task whose text is `1. step`,
+  // rather than one holding a list). An html comment there is still read as
+  // the html block it starts, however far it's indented, which is how it's
+  // read once it's written a space after the marker: it isn't rendered either
+  // way, and as a block an ignore comment there applies to the blocks below it
+  let rest = trimmed.strip_bytes(3).strip_columns(1);
+  content[0] = if rest.starts_with("<!--") {
+    rest.trimmed()
+  } else {
+    rest.as_lazy()
+  };
   (Some(marker), content)
 }
 
