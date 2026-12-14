@@ -851,19 +851,20 @@ fn gen_paragraph<'a>(paragraph: &Paragraph<'a>, position: NodePosition, context:
     // with, so less of what it holds is markup than on the lines after it --
     // unless it follows a definition, where it holds whatever its position
     // kept from being a block of its own. Beside a task list marker, which
-    // begins the paragraph, none of it is (ex. the `1.` of `- [ ] 1. step`)
-    let mut escape: fn(&str) -> Option<usize> = if position.after_task_list_marker {
-      |_| None
+    // begins the paragraph, it isn't where a line begins, so none of it is
+    // (ex. the `1.` of `- [ ] 1. step`)
+    let mut escape: Option<fn(&str) -> Option<usize>> = if position.after_task_list_marker {
+      None
     } else if position.after_definition {
-      block_start_escape_after_definition
+      Some(block_start_escape_after_definition)
     } else {
-      block_start_escape
+      Some(block_start_escape)
     };
     let mut at_line_start = true;
     for child in paragraph.children {
       if at_line_start {
         line_starts.push(child.span().start);
-        if let Node::Text(text) = child {
+        if let (Node::Text(text), Some(escape)) = (child, escape) {
           if let Some(position) = line_start_escape_position(text, file_text, escape) {
             block_starts.push(BlockStartEscape {
               text_start: text.span.start,
@@ -877,7 +878,7 @@ fn gen_paragraph<'a>(paragraph: &Paragraph<'a>, position: NodePosition, context:
       }
       at_line_start = matches!(child, Node::HardBreak(_));
       if at_line_start {
-        escape = line_start_escape;
+        escape = Some(line_start_escape);
       }
     }
     ParagraphEscapes {
