@@ -451,3 +451,11 @@ next line
 
 c <!-- dprint-ignore --> keep   this\\\
 next line
+
+!! should keep a hard break after ignored text that ends with a backslash and a space !!
+a <!-- dprint-ignore --> keep   this\ \
+next   line
+
+[expect]
+a <!-- dprint-ignore --> keep   this\  
+next line

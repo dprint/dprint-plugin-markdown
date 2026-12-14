@@ -3378,9 +3378,10 @@ fn gen_hard_break<'a>(hard_break: &HardBreak, position: NodePosition, context: &
       !context.file_text[hard_break.span.start..].starts_with('\\')
     } else {
       // ignored text keeps a backslash it ends with as it was, which a
-      // backslash written after it would escape rather than break the line
-      let follows_ignored_backslash =
-        position.after_ignored_text && ends_with_unescaped_backslash(&context.file_text[..hard_break.span.start]);
+      // backslash written after it would escape rather than break the line.
+      // The whitespace between them isn't written, so it doesn't keep them apart
+      let follows_ignored_backslash = position.after_ignored_text
+        && ends_with_unescaped_backslash(context.file_text[..hard_break.span.start].trim_end_matches([' ', '\t']));
       follows_ignored_backslash
         || context.configuration.hard_break_kind == HardBreakKind::DoubleSpace
           && !context.is_line_start(hard_break.span.start)
