@@ -207,15 +207,24 @@
       }]
     },
     "wrapUnspacedScripts": {
-      "description": "Whether to break a line between the characters of a script written without spaces between its words, such as Chinese or Japanese, when wrapping text. Chromium and WebKit render such a break as a space, unlike Firefox, so it's off by default.",
-      "type": "boolean",
+      "description": "How to break a line within a script written without spaces between its words, such as Chinese or Japanese, when wrapping text. Chromium and WebKit render such a break as a space, unlike Firefox, so it's off by default.",
+      "type": ["boolean", "string"],
       "default": false,
       "oneOf": [{
-        "const": true,
-        "description": "Breaks a line between the characters of a script written without spaces between its words."
-      }, {
         "const": false,
-        "description": "Leaves a run of a script written without spaces between its words on one line, however long it runs, and keeps any line break written within one where it was."
+        "description": "Leaves a run of a script written without spaces between its words on one line, however long it runs, and keeps any line break written within one where it was. Equivalent to `\"never\"`."
+      }, {
+        "const": "never",
+        "description": "Leaves a run of a script written without spaces between its words on one line, however long it runs, and keeps any line break written within one where it was. Equivalent to `false`."
+      }, {
+        "const": "punctuation",
+        "description": "When wrapping within a run of a script written without spaces between its words, introduces breaks only after fullwidth/halfwidth CJK clause punctuation and closing brackets or quotes where line-breaking rules permit, subject to `textWrap`. Normal whitespace wrapping and preserved source breaks still follow `textWrap`."
+      }, {
+        "const": true,
+        "description": "Breaks between any characters of a script written without spaces between its words where line-breaking rules permit. Equivalent to `\"always\"`."
+      }, {
+        "const": "always",
+        "description": "Breaks between any characters of a script written without spaces between its words where line-breaking rules permit. Equivalent to `true`."
       }]
     },
     "wrapCodeSpans": {

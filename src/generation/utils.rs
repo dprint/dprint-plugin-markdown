@@ -96,6 +96,41 @@ pub fn forbids_line_break_after(c: char) -> bool {
   )
 }
 
+/// Whether a line can be broken after the character when wrapping unspaced
+/// scripts at clause punctuation (`wrapUnspacedScripts: "punctuation"`).
+///
+/// Includes fullwidth/halfwidth CJK clause punctuation and closing brackets or
+/// quotes, so lines break at natural phrase boundaries rather than mid-word.
+pub fn breaks_unspaced_clause_after(c: char) -> bool {
+  matches!(
+    c,
+    '。'
+      | '、'
+      | '，'
+      | '；'
+      | '：'
+      | '！'
+      | '？'
+      | '｡'
+      | '､'
+      | '｣'
+      | '」'
+      | '』'
+      | '）'
+      | '】'
+      | '》'
+      | '〕'
+      | '〉'
+      | '｝'
+      | '］'
+      | '〙'
+      | '〛'
+      | '｠'
+      | '〞'
+      | '〟'
+  )
+}
+
 /// Whether the text would start a block of its own, or turn the line above it
 /// into one, if it were moved to the start of a line. Such text can't be moved
 /// there by wrapping without changing what the document means.
@@ -535,6 +570,44 @@ mod test {
     assert_eq!(forbids_line_break_after('。'), false);
     assert_eq!(forbids_line_break_after('漢'), false);
     assert_eq!(forbids_line_break_after('a'), false);
+  }
+
+  #[test]
+  fn it_should_find_unspaced_clause_break_characters() {
+    let clause_break_chars = [
+      '。', '、', '，', '；', '：', '！', '？', '｡', '､', '｣', '」', '』', '）', '】', '》', '〕', '〉', '｝', '］',
+      '〙', '〛', '｠', '〞', '〟',
+    ];
+    for c in clause_break_chars {
+      assert!(breaks_unspaced_clause_after(c), "expected {c:?} to allow break after");
+      assert!(
+        is_unspaced_script(c) && forbids_line_break_before(c) && !forbids_line_break_after(c),
+        "expected {c:?} to satisfy unspaced/kinsoku invariants"
+      );
+    }
+
+    // every matched character in Unicode must belong to an unspaced script and
+    // satisfy the kinsoku invariants
+    for c in '\0'..=char::MAX {
+      if breaks_unspaced_clause_after(c) {
+        assert!(
+          is_unspaced_script(c) && forbids_line_break_before(c) && !forbids_line_break_after(c),
+          "expected {c:?} to satisfy unspaced/kinsoku invariants"
+        );
+      }
+    }
+
+    // opening brackets, middle dots, small kana, ideographs, ASCII & ambiguous punctuation
+    let non_clause_break_chars = [
+      '「', '『', '（', '【', '《', '〔', '〈', '｛', '［', '〘', '〚', '｟', '〝', '｢', '・', '･', 'っ', 'ァ', 'ー',
+      '々', '漢', 'あ', 'カ', ',', '.', ';', ':', '!', '?', ')', ']', '“', '”', '—', '…',
+    ];
+    for c in non_clause_break_chars {
+      assert!(
+        !breaks_unspaced_clause_after(c),
+        "expected {c:?} not to allow break after"
+      );
+    }
   }
 
   #[test]
