@@ -21,3 +21,15 @@
 [expect]
 これはテストです日本
 語日本語- テスト
+
+!! should not break before or after an ideographic space !!
+一二三四五六七八九十　一二三四五
+
+一二三四五六七八九　一二三四五
+
+[expect]
+一二三四五六七八九
+十　一二三四五
+
+一二三四五六七八
+九　一二三四五

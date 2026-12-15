@@ -55,3 +55,31 @@ English
 [expect]
 これはテストです日本語日本語-
 テスト
+
+!! should treat an ideographic space as non-unspaced for breaks and spaces !!
+日本語
+　日本語
+
+日本語　
+日本語
+
+一二三四五六七八 　一二三四五六七八
+
+一二三四五六七八　 一二三四五六七八
+
+日本語
+　日本語
+===
+
+[expect]
+日本語 　日本語
+
+日本語　 日本語
+
+一二三四五六七八
+　一二三四五六七八
+
+一二三四五六七八　
+一二三四五六七八
+
+# 日本語 　日本語

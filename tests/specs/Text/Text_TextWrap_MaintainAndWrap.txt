@@ -143,3 +143,27 @@ aaaaaaaaaa
 aaaaaaaaaa -- bbbbbbbbbb
 
 aaaaaaaaaa |--| bbbbbbbbbb
+
+!! should keep breaks beside an ideographic space and still wrap at an adjacent ascii space !!
+日本語
+　日本語
+
+日本語　
+日本語
+
+一二三四五六七八九十一二三四五六 　一二三四五六七八九十
+
+一二三四五六七八九十一二三四五六　 一二三四五六七八九十
+
+[expect]
+日本語
+　日本語
+
+日本語　
+日本語
+
+一二三四五六七八九十一二三四五六
+　一二三四五六七八九十
+
+一二三四五六七八九十一二三四五六　
+一二三四五六七八九十

@@ -52,3 +52,15 @@ _日本語_ text
 
 `日`
 日本語
+
+!! should treat a line break beside an ideographic space as a normal break !!
+日本語
+　日本語
+
+日本語　
+日本語
+
+[expect]
+日本語 　日本語
+
+日本語　 日本語
