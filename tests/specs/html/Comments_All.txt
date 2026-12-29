@@ -31,3 +31,25 @@ Comment
 <!--->
 
 <div><!-- a --!></div>
+
+!! should not indent an html block into the list above it !!
+  - a
+
+   <b>
+foo
+
+[expect]
+- a
+
+<b>
+foo
+
+!! should not move a comment into the list above it !!
+-   a
+
+  <!-- c -->
+
+[expect]
+- a
+
+<!-- c -->
