@@ -25,7 +25,7 @@ pub fn generate<'a>(node: &Node<'a>, context: &mut Context<'a>) -> PrintItems<'a
     Node::Code(node) => gen_code(node, context),
     Node::Text(node) => gen_text(node, context),
     Node::TextDecoration(node) => gen_text_decoration(node, context),
-    Node::Html(node) => gen_html(node, context),
+    Node::Html(node) => gen_html(node, position, context),
     Node::DisplayMath(node) => gen_display_math(node, context),
     Node::InlineMath(node) => gen_inline_math(node, context),
     Node::FootnoteReference(node) => gen_footnote_reference(node, context),
@@ -687,7 +687,7 @@ fn gen_nodes_within_breaks<'a>(nodes: &[Node<'a>], context: &mut Context<'a>) ->
         let ignore_text = &context.file_text[start..end];
         if let Some(end_comment) = end_comment {
           items.extend(gen_ignored_text(ignore_text, false, context));
-          items.extend(gen_html(end_comment, context));
+          items.extend(gen_html(end_comment, NodePosition::default(), context));
         } else {
           items.extend(gen_ignored_text(
             ignore_text.trim_end_matches(WHITESPACE),
@@ -2364,7 +2364,7 @@ fn written_last_char(node: Option<&Node>, parent_content: Option<Span>, context:
   }
 }
 
-fn gen_html<'a>(node: &Html<'a>, ctx: &mut Context<'a>) -> PrintItems<'a> {
+fn gen_html<'a>(node: &Html<'a>, position: NodePosition, ctx: &mut Context<'a>) -> PrintItems<'a> {
   // the indentation the formatter wrote the block's content with isn't the
   // block's own
   let pad_len = if node.is_block {
@@ -2372,8 +2372,15 @@ fn gen_html<'a>(node: &Html<'a>, ctx: &mut Context<'a>) -> PrintItems<'a> {
   } else {
     0
   };
-  let text = &node.text[pad_len..];
-  let span = Span::new(node.span.start + pad_len, node.span.end);
+  // a list above the block takes its indentation for the content of the last
+  // item, so the block is written without any
+  let start = if position.after_list && node.is_block {
+    node.text.len() - node.text[pad_len..].trim_start_matches(SPACES).len()
+  } else {
+    pad_len
+  };
+  let text = &node.text[start..];
+  let span = Span::new(node.span.start + start, node.span.end);
   // only a block of html is laid out: an inline tag is one node of the text
   // around it, where the printer is already deciding where the lines go.
   // A block written with indentation of its own is left alone, because that
